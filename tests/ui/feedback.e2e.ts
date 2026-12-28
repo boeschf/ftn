@@ -11,7 +11,41 @@ function receipt(page: Page) {
   return page.getByRole('status', { name: 'Letzte Eingabe', exact: true });
 }
 
+function scoreCell(page: Page, roundIndex: number, playerIndex: number) {
+  return page.locator('.score-table-grid tbody tr').nth(roundIndex).locator('td').nth(playerIndex);
+}
+
+async function selectedPlayers(page: Page, roundIndex: number, playerIndices: readonly number[]) {
+  await expect(page.locator('.score-table-cell-selected')).toHaveCount(playerIndices.length);
+  for (const playerIndex of playerIndices) {
+    const cell = scoreCell(page, roundIndex, playerIndex);
+    await expect(cell).toHaveClass(/\bscore-table-cell-selected\b/);
+    await expect(cell.getByText('Ausgewählt', { exact: true })).toBeAttached();
+    await expect.poll(() => cell.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const other = document.querySelector('.score-table-grid tbody td:not(.score-table-cell-selected)')!;
+      const baseline = getComputedStyle(other);
+      return style.backgroundColor !== baseline.backgroundColor
+        || (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0)
+        || (style.boxShadow !== 'none' && style.boxShadow !== baseline.boxShadow);
+    })).toBe(true);
+  }
+}
+
+async function recordedPlayer(page: Page, roundIndex: number, playerIndex: number) {
+  const overlay = scoreCell(page, roundIndex, playerIndex).locator('.score-table-flash');
+  await expect(overlay).toBeAttached();
+  await expect.poll(() => overlay.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    return bounds.width > 0 && bounds.height > 0 && Number(style.opacity) > 0
+      && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent';
+  })).toBe(true);
+  await expect(overlay).toHaveCSS('animation-name', 'none');
+}
+
 async function start(page: Page, playerNames = names) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.getByLabel('Maximale Karten pro Person', { exact: true }).fill('2');
   await page.getByLabel('Ein-Karten-Runden', { exact: true }).selectOption('single');
@@ -36,15 +70,13 @@ async function tie(page: Page, players: readonly string[]) {
   await page.getByRole('button', { name: `Beef bestätigen (${players.length})`, exact: true }).click();
 }
 
-test('bid selection has a check and value text, and its receipt survives the next bidder and phase', async ({ page }) => {
+test('bid selection lights only the bidder cell and receipts survive the next bidder and phase', async ({ page }) => {
   await start(page);
-  const selection = page.getByRole('status', { name: 'Ausgewählte Ansage', exact: true });
   const one = page.getByRole('button', { name: '1 Stiche', exact: true });
   const zero = page.getByRole('button', { name: '0 Stiche', exact: true });
   await one.tap();
   await expect(one).toHaveAttribute('aria-pressed', 'true');
-  await expect(one.getByText('✓', { exact: true })).toBeVisible();
-  await expect(selection).toHaveText('Ausgewählt: 1 Stich.');
+  await selectedPlayers(page, 0, [0]);
   await one.hover();
   const contrast = await one.evaluate((button) => {
     const style = getComputedStyle(button);
@@ -62,15 +94,16 @@ test('bid selection has a check and value text, and its receipt survives the nex
   expect(contrast).toBeGreaterThanOrEqual(4.5);
   await zero.tap();
   await expect(one).toHaveAttribute('aria-pressed', 'false');
-  await expect(one.getByText('✓', { exact: true })).toHaveCount(0);
-  await expect(zero.getByText('✓', { exact: true })).toBeVisible();
-  await expect(selection).toHaveText('Ausgewählt: 0 Stiche.');
+  await expect(zero).toHaveAttribute('aria-pressed', 'true');
+  await selectedPlayers(page, 0, [0]);
   await page.getByRole('button', { name: 'Ansage bestätigen', exact: true }).tap();
   await expect(page.getByRole('heading', { name: 'Ansage: Beat · Platz 2', exact: true })).toBeVisible();
   await expect(receipt(page)).toBeVisible();
   await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: Anna · Platz 1: 0 Stiche.');
-  await expect(receipt(page).getByText('✓', { exact: true })).toBeVisible();
-  await expect(selection).toHaveText('Noch keine Ansage ausgewählt.');
+  await selectedPlayers(page, 0, []);
+  await recordedPlayer(page, 0, 0);
+  await page.getByRole('button', { name: '1 Stiche', exact: true }).click();
+  await selectedPlayers(page, 0, [1]);
   await bid(page, 1);
   await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: Beat · Platz 2: 1 Stich.');
   await bid(page, 0);
@@ -79,29 +112,34 @@ test('bid selection has a check and value text, and its receipt survives the nex
   await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: David · Platz 4: 0 Stiche.');
 });
 
-test('beef participants have checks and an explicit selection summary before confirmation', async ({ page }) => {
+test('beef toggles light exact player cells and changing mode clears the draft', async ({ page }) => {
   await start(page);
   await zeroBids(page);
   await page.getByRole('button', { name: 'Beef auswählen', exact: true }).tap();
-  const selection = page.getByRole('status', { name: 'Ausgewählte Beef-Spieler', exact: true });
   await playerButton(page, 'Anna').tap();
   await expect(playerButton(page, 'Anna')).toHaveAttribute('aria-pressed', 'true');
-  await expect(playerButton(page, 'Anna').getByText('✓', { exact: true })).toBeVisible();
-  await expect(selection).toHaveText('Ausgewählt (1): Anna · Platz 1.');
+  await selectedPlayers(page, 0, [0]);
   await expect(page.getByRole('button', { name: 'Beef bestätigen (1)', exact: true })).toBeDisabled();
   await playerButton(page, 'Beat').tap();
-  await expect(selection).toHaveText('Ausgewählt (2): Anna · Platz 1, Beat · Platz 2.');
-  await expect(playerButton(page, 'Beat').getByText('✓', { exact: true })).toBeVisible();
+  await selectedPlayers(page, 0, [0, 1]);
   await playerButton(page, 'Anna').tap();
   await expect(playerButton(page, 'Anna')).toHaveAttribute('aria-pressed', 'false');
-  await expect(playerButton(page, 'Anna').getByText('✓', { exact: true })).toHaveCount(0);
-  await expect(selection).toHaveText('Ausgewählt (1): Beat · Platz 2.');
+  await selectedPlayers(page, 0, [1]);
+  await playerButton(page, 'Beat').tap();
+  await selectedPlayers(page, 0, []);
+  await playerButton(page, 'Beat').tap();
+  await page.getByRole('button', { name: 'Einzelner Gewinner', exact: true }).tap();
+  await selectedPlayers(page, 0, []);
+  await page.getByRole('button', { name: 'Beef auswählen', exact: true }).tap();
+  await playerButton(page, 'Beat').tap();
   await playerButton(page, 'Anna').tap();
   await page.getByRole('button', { name: 'Beef bestätigen (2)', exact: true }).tap();
   await expect(page.getByRole('heading', { name: 'Stich 2 von 2', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Runde 1 · Stich 1 · Beef erfasst: Beat · Platz 2, Anna · Platz 1.');
   await expect(page.getByRole('button', { name: 'Einzelner Gewinner', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(selection).toHaveCount(0);
+  await selectedPlayers(page, 0, []);
+  await recordedPlayer(page, 0, 0);
+  await recordedPlayer(page, 0, 1);
 });
 
 test('a single touch acknowledges the winner through the next turn and round, and undo replaces it', async ({ page }) => {
@@ -110,13 +148,21 @@ test('a single touch acknowledges the winner through the next turn and round, an
   await playerButton(page, 'Carla').tap();
   await expect(page.getByRole('heading', { name: 'Stich 2 von 2', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Runde 1 · Stich 1 · Gewinner erfasst: Carla · Platz 3.');
+  await recordedPlayer(page, 0, 2);
   await playerButton(page, 'Anna').tap();
   await expect(page.getByRole('heading', { name: 'Stiche ansagen', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Runde 1 · Stich 2 · Gewinner erfasst: Anna · Platz 1.');
+  await recordedPlayer(page, 0, 0);
+  await expect(page.getByRole('heading', { name: 'Ansage: Anna · Platz 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '0 Stiche', exact: true }).tap();
+  await selectedPlayers(page, 1, [0]);
   await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Stich 2 von 2', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Letzte Eingabe zurückgenommen.');
   await expect(receipt(page)).not.toContainText('Gewinner erfasst');
+  await selectedPlayers(page, 0, []);
+  await recordedPlayer(page, 0, 0);
+  await expect(scoreCell(page, 1, 0).locator('.score-table-flash')).toHaveCount(0);
   await playerButton(page, 'Beat').focus();
   await playerButton(page, 'Beat').press('Space');
   await expect(page.getByRole('heading', { name: 'Stiche ansagen', exact: true })).toBeVisible();

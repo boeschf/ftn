@@ -46,7 +46,6 @@ summary { cursor: pointer; min-height: 44px; padding-block: .65rem; font-weight:
 .action-feedback { border: 1px solid #a9bba3; border-radius: .4rem; background: #e7eee0; padding: .65rem .8rem; font-size: .9rem; overflow-wrap: anywhere; }
 .action-feedback:empty { display: none; }
 .selection-feedback { font-weight: 650; overflow-wrap: anywhere; }
-.selection-check { font-weight: 800; }
 .notice, .beef-pool { border-left: 4px solid #a16b22; background: #fbf2dd; padding: .8rem; margin-bottom: 1rem; }
 .beef-pool ul { padding-left: 1.2rem; margin: .5rem 0; }
 .beef-pool p { margin-bottom: 0; font-size: .9rem; }

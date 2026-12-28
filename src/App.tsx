@@ -5,6 +5,8 @@ import type { GameAction, GameRecord, GameSetup, GameState } from './game/types'
 import { ActionControls, ActionFeedback } from './ui/ActionControls';
 import { ScoreTable } from './ui/ScoreTable';
 import { SetupForm } from './ui/SetupForm';
+import { feedbackCells } from './ui/tableFeedback';
+import type { TableFeedback } from './ui/tableFeedback';
 
 function actionFeedback(state: GameState, action: GameAction): string {
   const round = state.rounds[state.roundIndex]!;
@@ -30,7 +32,27 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [lastActionFeedback, setLastActionFeedback] = useState<string | null>(null);
+  const [previewIds, setPreviewIds] = useState<readonly string[]>([]);
+  const [transition, setTransition] = useState<{
+    before: GameState;
+    action: GameAction;
+    undo: boolean;
+  } | null>(null);
   const state = useMemo(() => game ? replayGame(game) : null, [game]);
+  const recordedCells = useMemo(() => {
+    if (!state || !transition) return [];
+    return transition.undo
+      ? feedbackCells(state, transition.before, transition.action)
+      : feedbackCells(transition.before, state, transition.action);
+  }, [state, transition]);
+  const tableFeedback: TableFeedback = {
+    revision,
+    selected: state ? previewIds.map((playerId) => ({
+      roundId: state.rounds[state.roundIndex]!.spec.id,
+      playerId,
+    })) : [],
+    recorded: recordedCells,
+  };
 
   useEffect(() => {
     if (!game || game.actions.length === 0) return;
@@ -46,6 +68,8 @@ export default function App() {
     if (!game || !state) return;
     try {
       setGame(applyAction(game, action));
+      setTransition({ before: state, action, undo: false });
+      setPreviewIds([]);
       setLastActionFeedback(actionFeedback(state, action));
       setRevision((value) => value + 1);
       setError(null);
@@ -61,6 +85,8 @@ export default function App() {
     setGame(null);
     setError(null);
     setLastActionFeedback(null);
+    setPreviewIds([]);
+    setTransition(null);
   }
 
   const round = state?.rounds[state.roundIndex];
@@ -83,6 +109,9 @@ export default function App() {
         {game && (
           <nav className="game-toolbar" aria-label="Partie verwalten">
             <button type="button" disabled={game.actions.length === 0} onClick={() => {
+              if (!state || game.actions.length === 0) return;
+              setTransition({ before: state, action: game.actions.at(-1)!, undo: true });
+              setPreviewIds([]);
               setGame(undoGame(game));
               setRevision((value) => value + 1);
               setError(null);
@@ -101,6 +130,8 @@ export default function App() {
           setRevision((value) => value + 1);
           setError(null);
           setLastActionFeedback(null);
+          setPreviewIds([]);
+          setTransition(null);
         }} />
       ) : (
         <>
@@ -116,9 +147,10 @@ export default function App() {
             </section>
           )}
           <div className={`game-layout${state.phase === 'complete' ? ' game-layout-complete' : ''}`}>
-            <ScoreTable state={state} />
+            <ScoreTable state={state} feedback={tableFeedback} />
             {state.phase !== 'complete' && game && (
-              <ActionControls state={state} revision={revision} onAction={recordAction} feedback={lastActionFeedback} />
+              <ActionControls state={state} revision={revision} onAction={recordAction}
+                feedback={lastActionFeedback} onPreview={setPreviewIds} />
             )}
           </div>
         </>

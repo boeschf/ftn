@@ -7,6 +7,7 @@ interface Props {
   revision: number;
   feedback: string | null;
   onAction: (action: GameAction) => void;
+  onPreview: (playerIds: readonly string[]) => void;
 }
 
 function playerName(state: GameState, id: string): string {
@@ -40,7 +41,7 @@ function AnnouncementSummary({ state }: { state: GameState }) {
   );
 }
 
-function BidControls({ state, onAction }: Pick<Props, 'state' | 'onAction'>) {
+function BidControls({ state, onAction, onPreview }: Pick<Props, 'state' | 'onAction' | 'onPreview'>) {
   const [selected, setSelected] = useState<number | null>(null);
   const round = state.rounds[state.roundIndex]!;
   const legal = getLegalBids(state);
@@ -71,8 +72,11 @@ function BidControls({ state, onAction }: Pick<Props, 'state' | 'onAction'>) {
                 aria-pressed={selected === value}
                 aria-label={`${value} Stiche`}
                 autoFocus={value === legal[0]}
-                onClick={() => setSelected(value)}
-              >{value}{selected === value && <span className="selection-check" aria-hidden="true"> ✓</span>}</button>
+                onClick={() => {
+                  setSelected(value);
+                  onPreview([state.nextBidderId!]);
+                }}
+              >{value}</button>
             ))}
           </div>
         </fieldset>
@@ -87,7 +91,7 @@ function BidControls({ state, onAction }: Pick<Props, 'state' | 'onAction'>) {
   );
 }
 
-function OutcomeControls({ state, revision, onAction }: Omit<Props, 'feedback'>) {
+function OutcomeControls({ state, revision, onAction, onPreview }: Omit<Props, 'feedback'>) {
   const [choice, setChoice] = useState<{
     context: number;
     beefMode: boolean;
@@ -115,10 +119,16 @@ function OutcomeControls({ state, revision, onAction }: Omit<Props, 'feedback'>)
             : 'Ein Tipp auf den Namen erfasst den gewonnenen Stich.'}
       </p>
       <div className="mode-switch" aria-label="Ergebnisart">
-        <button type="button" aria-pressed={!beefMode} onClick={() => setChoice({ context: revision, beefMode: false, selected: [] })}>
+        <button type="button" aria-pressed={!beefMode} onClick={() => {
+          setChoice({ context: revision, beefMode: false, selected: [] });
+          onPreview([]);
+        }}>
           Einzelner Gewinner
         </button>
-        <button type="button" aria-pressed={beefMode} onClick={() => setChoice({ context: revision, beefMode: true, selected: [] })}>
+        <button type="button" aria-pressed={beefMode} onClick={() => {
+          setChoice({ context: revision, beefMode: true, selected: [] });
+          onPreview([]);
+        }}>
           Beef auswählen
         </button>
       </div>
@@ -138,16 +148,14 @@ function OutcomeControls({ state, revision, onAction }: Omit<Props, 'feedback'>)
                 if (!beefMode) {
                   onAction({ type, playerIds: [player.id] });
                 } else {
-                  setChoice({
-                    context: revision,
-                    beefMode: true,
-                    selected: selected.includes(player.id)
-                      ? selected.filter((id) => id !== player.id) : [...selected, player.id],
-                  });
+                  const playerIds = selected.includes(player.id)
+                    ? selected.filter((id) => id !== player.id) : [...selected, player.id];
+                  setChoice({ context: revision, beefMode: true, selected: playerIds });
+                  onPreview(playerIds);
                 }
               }}
             >
-              <strong>{player.name}{beefMode && selected.includes(player.id) && <span className="selection-check" aria-hidden="true"> ✓</span>}</strong>
+              <strong>{player.name}</strong>
               <small>Platz {index + 1}{!eligible ? ' · nicht im Beef' : ''}</small>
             </button>
           );
@@ -171,12 +179,12 @@ function OutcomeControls({ state, revision, onAction }: Omit<Props, 'feedback'>)
 export function ActionFeedback({ message }: { message: string | null }) {
   return (
     <p className="action-feedback" role="status" aria-label="Letzte Eingabe" aria-live="polite" aria-atomic="true">
-      {message && <><span aria-hidden="true">✓</span> <span>{message}</span></>}
+      {message}
     </p>
   );
 }
 
-export function ActionControls({ state, revision, onAction, feedback }: Props) {
+export function ActionControls({ state, revision, onAction, onPreview, feedback }: Props) {
   const round = state.rounds[state.roundIndex]!;
   const phaseKey = `${round.spec.id}:${state.phase}:${revision}`;
   return (
@@ -197,8 +205,8 @@ export function ActionControls({ state, revision, onAction, feedback }: Props) {
       )}
       <ActionFeedback message={feedback} />
       {state.phase === 'announcing'
-        ? <BidControls key={phaseKey} state={state} onAction={onAction} />
-        : <OutcomeControls key={`${round.spec.id}:${state.phase}`} state={state} revision={revision} onAction={onAction} />}
+        ? <BidControls key={phaseKey} state={state} onAction={onAction} onPreview={onPreview} />
+        : <OutcomeControls key={`${round.spec.id}:${state.phase}`} state={state} revision={revision} onAction={onAction} onPreview={onPreview} />}
       <details className="announcement-details" open={state.phase === 'announcing'}>
         <summary>Ansagen dieser Runde</summary>
         <AnnouncementSummary state={state} />

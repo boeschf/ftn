@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef } from 'react';
 import { projectTable } from '../game/engine';
 import type { GameState } from '../game/types';
+import type { TableFeedback } from './tableFeedback';
 import './ScoreTable.css';
 
-export function ScoreTable({ state }: { state: GameState }) {
+export function ScoreTable({ state, feedback }: { state: GameState; feedback: TableFeedback }) {
   const descriptionId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLTableSectionElement>(null);
@@ -97,32 +98,53 @@ export function ScoreTable({ state }: { state: GameState }) {
                     {active && <span className="score-table-active-label">Aktuelle Runde</span>}
                     <span className="score-table-status">{status}</span>
                   </th>
-                  {row.cells.map((cell) => (
-                    <td className="score-table-cell" key={cell.playerId}>
-                      {row.status !== 'future' && (
-                        <>
-                          <span className="score-table-total-label">Gesamt</span>
-                          <strong className="score-table-total">{cell.cumulative}</strong>
-                          {cell.provisional && <span className="score-table-provisional">vorläufig</span>}
-                          <dl className="score-table-details">
-                            <div><dt>Angesagt</dt><dd>{cell.bid ?? 'Offen'}</dd></div>
-                            <div>
-                              <dt>Erreicht</dt>
-                              <dd>
-                                {cell.won}
-                                {unresolved && cell.points === null && state.beef?.eligibleIds.includes(cell.playerId)
-                                  ? ' vorläufig' : row.status === 'active' ? ' bisher' : ''}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Rundenpunkte</dt>
-                              <dd>{cell.points ?? (unresolved ? 'Offen · Beef' : 'Offen')}</dd>
-                            </div>
-                          </dl>
-                        </>
-                      )}
-                    </td>
-                  ))}
+                  {row.cells.map((cell) => {
+                    const visible = row.status !== 'future';
+                    const selected = visible && feedback.selected.some((target) =>
+                      target.roundId === row.spec.id && target.playerId === cell.playerId);
+                    const recorded = visible && feedback.recorded.some((target) =>
+                      target.roundId === row.spec.id && target.playerId === cell.playerId);
+
+                    return (
+                      <td
+                        className={`score-table-cell${selected ? ' score-table-cell-selected' : ''}`}
+                        data-selected={selected || undefined}
+                        key={cell.playerId}
+                      >
+                        {visible && (
+                          <>
+                            {selected && <span className="score-table-feedback-label">Ausgewählt</span>}
+                            {recorded && (
+                              <span
+                                className="score-table-flash"
+                                key={feedback.revision}
+                                aria-hidden="true"
+                              />
+                            )}
+                            {recorded && <span className="score-table-feedback-label">Gerade aktualisiert</span>}
+                            <span className="score-table-total-label">Gesamt</span>
+                            <strong className="score-table-total">{cell.cumulative}</strong>
+                            {cell.provisional && <span className="score-table-provisional">vorläufig</span>}
+                            <dl className="score-table-details">
+                              <div><dt>Angesagt</dt><dd>{cell.bid ?? 'Offen'}</dd></div>
+                              <div>
+                                <dt>Erreicht</dt>
+                                <dd>
+                                  {cell.won}
+                                  {unresolved && cell.points === null && state.beef?.eligibleIds.includes(cell.playerId)
+                                    ? ' vorläufig' : row.status === 'active' ? ' bisher' : ''}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>Rundenpunkte</dt>
+                                <dd>{cell.points ?? (unresolved ? 'Offen · Beef' : 'Offen')}</dd>
+                              </div>
+                            </dl>
+                          </>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
