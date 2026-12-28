@@ -37,7 +37,7 @@ export interface RoundProgress {
   readonly bids: Readonly<Record<string, number | null>>;
   readonly wins: Readonly<Record<string, number>>;
   readonly turnsPlayed: number;
-  readonly scores: Readonly<Record<string, number>> | null;
+  readonly scores: Readonly<Record<string, number | null>>;
 }
 
 export interface Beef {

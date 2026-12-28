@@ -1,16 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
 import { applyAction, createGame, replayGame, undoGame } from './game/engine';
 import { GameRuleError } from './game/errors';
-import type { GameAction, GameRecord, GameSetup } from './game/types';
-import { ActionControls } from './ui/ActionControls';
+import type { GameAction, GameRecord, GameSetup, GameState } from './game/types';
+import { ActionControls, ActionFeedback } from './ui/ActionControls';
 import { ScoreTable } from './ui/ScoreTable';
 import { SetupForm } from './ui/SetupForm';
+
+function actionFeedback(state: GameState, action: GameAction): string {
+  const round = state.rounds[state.roundIndex]!;
+  const playerLabel = (id: string) => {
+    const index = state.setup.players.findIndex((player) => player.id === id);
+    return `${state.setup.players[index]!.name} · Platz ${index + 1}`;
+  };
+  const context = `Runde ${round.spec.index + 1}`;
+  if (action.type === 'bid') {
+    return `${context} · Ansage erfasst: ${playerLabel(action.playerId)}: ${action.value} ${action.value === 1 ? 'Stich' : 'Stiche'}.`;
+  }
+  const result = action.playerIds.length === 1 ? 'Gewinner erfasst' : 'Beef erfasst';
+  const players = action.playerIds.map(playerLabel).join(', ');
+  if (action.type === 'draw') {
+    return `${context} · Entscheidungsziehen · ${result}: ${players}.${action.playerIds.length === 1 ? ' Beef aufgelöst.' : ''}`;
+  }
+  return `${context} · Stich ${round.turnsPlayed + 1} · ${result}: ${players}.`;
+}
 
 export default function App() {
   const [game, setGame] = useState<GameRecord | null>(null);
   const [previousSetup, setPreviousSetup] = useState<GameSetup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [lastActionFeedback, setLastActionFeedback] = useState<string | null>(null);
   const state = useMemo(() => game ? replayGame(game) : null, [game]);
 
   useEffect(() => {
@@ -24,9 +43,10 @@ export default function App() {
   }, [game]);
 
   function recordAction(action: GameAction) {
-    if (!game) return;
+    if (!game || !state) return;
     try {
       setGame(applyAction(game, action));
+      setLastActionFeedback(actionFeedback(state, action));
       setRevision((value) => value + 1);
       setError(null);
     } catch (error) {
@@ -40,6 +60,7 @@ export default function App() {
     setPreviousSetup(game.setup);
     setGame(null);
     setError(null);
+    setLastActionFeedback(null);
   }
 
   const round = state?.rounds[state.roundIndex];
@@ -65,6 +86,7 @@ export default function App() {
               setGame(undoGame(game));
               setRevision((value) => value + 1);
               setError(null);
+              setLastActionFeedback('Letzte Eingabe zurückgenommen.');
             }}>Letzte Eingabe zurücknehmen</button>
             <button type="button" onClick={newGame}>Neue Partie</button>
           </nav>
@@ -78,6 +100,7 @@ export default function App() {
           setGame(createGame(setup));
           setRevision((value) => value + 1);
           setError(null);
+          setLastActionFeedback(null);
         }} />
       ) : (
         <>
@@ -85,6 +108,7 @@ export default function App() {
             <section className="completion" aria-labelledby="completion-heading">
               <p className="eyebrow">Endstand</p>
               <h2 id="completion-heading">{winners.length === 1 ? 'Gewonnen!' : 'Gemeinsamer Sieg!'}</h2>
+              <ActionFeedback message={lastActionFeedback} />
               <ul>{winners.map((player) => (
                 <li key={player.id}><strong>{player.name}</strong> · Platz {state.setup.players.indexOf(player) + 1} · {highest} Punkte</li>
               ))}</ul>
@@ -94,7 +118,7 @@ export default function App() {
           <div className={`game-layout${state.phase === 'complete' ? ' game-layout-complete' : ''}`}>
             <ScoreTable state={state} />
             {state.phase !== 'complete' && game && (
-              <ActionControls state={state} revision={revision} onAction={recordAction} />
+              <ActionControls state={state} revision={revision} onAction={recordAction} feedback={lastActionFeedback} />
             )}
           </div>
         </>

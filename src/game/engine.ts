@@ -16,7 +16,7 @@ type MutableRound = {
   bids: Record<string, number | null>;
   wins: Record<string, number>;
   turnsPlayed: number;
-  scores: Record<string, number> | null;
+  scores: Record<string, number | null>;
 };
 
 type MutableState = {
@@ -75,12 +75,15 @@ function advanceAnnouncements(state: MutableState): void {
 
 function refreshScores(state: MutableState): void {
   for (const round of state.rounds) {
-    if (round.scores || round.turnsPlayed !== round.spec.cards || state.beef?.pending[round.spec.id]) continue;
-    round.scores = Object.fromEntries(
-      state.setup.players.map(({ id }) => [id, scoreRound(round.bids[id]!, round.wins[id]!)]),
-    );
-    // Finalized rounds cannot change during forward replay; undo starts a fresh replay.
-    for (const { id } of state.setup.players) state.totals[id]! += round.scores[id]!;
+    if (round.turnsPlayed !== round.spec.cards) continue;
+    const pendingEligibleIds = state.beef?.pending[round.spec.id] ? state.beef.eligibleIds : null;
+    for (const { id } of state.setup.players) {
+      if (round.scores[id] !== null || pendingEligibleIds?.includes(id)) continue;
+      const score = scoreRound(round.bids[id]!, round.wins[id]!);
+      round.scores[id] = score;
+      // Finalized personal scores cannot change; undo starts a fresh replay.
+      state.totals[id]! += score;
+    }
   }
   state.eligibleIds = state.beef
     ? [...state.beef.eligibleIds]
@@ -97,7 +100,7 @@ function initialState(setup: GameSetup, schedule: readonly RoundSpec[]): Mutable
       bids: playerValues<number | null>(setup, null),
       wins: playerValues(setup, 0),
       turnsPlayed: 0,
-      scores: null,
+      scores: playerValues<number | null>(setup, null),
     })),
     beef: null,
     nextBidderId: null,
@@ -242,24 +245,26 @@ export function undoGame(game: GameRecord): GameRecord {
 /** A table projection with blank future cells and explicitly provisional cumulative totals. */
 export function projectTable(state: GameState): readonly TableRow[] {
   const cumulative = playerValues(state.setup, 0);
-  let provisional = false;
+  const provisional = playerValues(state.setup, false);
   return state.rounds.map((round, index) => {
     const future = index > state.roundIndex;
-    const pending = round.turnsPlayed === round.spec.cards && round.scores === null;
-    if (!future && !round.scores) provisional = true;
-    const status = future ? 'future' : round.scores ? 'final' : pending ? 'pending' : 'active';
+    const final = state.setup.players.every(({ id }) => round.scores[id] !== null);
+    const pending = round.turnsPlayed === round.spec.cards;
+    const status = future ? 'future' : final ? 'final' : pending ? 'pending' : 'active';
     return {
       spec: round.spec,
       status,
       cells: state.setup.players.map(({ id }) => {
-        if (round.scores) cumulative[id]! += round.scores[id]!;
+        const score = round.scores[id] ?? null;
+        if (score !== null) cumulative[id]! += score;
+        else if (!future) provisional[id] = true;
         return {
           playerId: id,
-          bid: round.bids[id]!,
+          bid: future ? null : round.bids[id]!,
           won: future ? null : round.wins[id]!,
-          points: round.scores?.[id] ?? null,
+          points: future ? null : score,
           cumulative: future ? null : cumulative[id]!,
-          provisional: !future && provisional,
+          provisional: !future && provisional[id]!,
         };
       }),
     };

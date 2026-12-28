@@ -5,6 +5,7 @@ import type { GameAction, GameState } from '../game/types';
 interface Props {
   state: GameState;
   revision: number;
+  feedback: string | null;
   onAction: (action: GameAction) => void;
 }
 
@@ -39,7 +40,7 @@ function AnnouncementSummary({ state }: { state: GameState }) {
   );
 }
 
-function BidControls({ state, onAction }: Omit<Props, 'revision'>) {
+function BidControls({ state, onAction }: Pick<Props, 'state' | 'onAction'>) {
   const [selected, setSelected] = useState<number | null>(null);
   const round = state.rounds[state.roundIndex]!;
   const legal = getLegalBids(state);
@@ -71,10 +72,13 @@ function BidControls({ state, onAction }: Omit<Props, 'revision'>) {
                 aria-label={`${value} Stiche`}
                 autoFocus={value === legal[0]}
                 onClick={() => setSelected(value)}
-              >{value}</button>
+              >{value}{selected === value && <span className="selection-check" aria-hidden="true"> ✓</span>}</button>
             ))}
           </div>
         </fieldset>
+        <p className="selection-feedback" role="status" aria-label="Ausgewählte Ansage" aria-live="polite" aria-atomic="true">
+          {selected === null ? 'Noch keine Ansage ausgewählt.' : `Ausgewählt: ${selected} ${selected === 1 ? 'Stich' : 'Stiche'}.`}
+        </p>
         <button className="primary confirm-bid" type="submit" disabled={selected === null}>
           Ansage bestätigen
         </button>
@@ -83,7 +87,7 @@ function BidControls({ state, onAction }: Omit<Props, 'revision'>) {
   );
 }
 
-function OutcomeControls({ state, revision, onAction }: Props) {
+function OutcomeControls({ state, revision, onAction }: Omit<Props, 'feedback'>) {
   const [choice, setChoice] = useState<{
     context: number;
     beefMode: boolean;
@@ -143,23 +147,36 @@ function OutcomeControls({ state, revision, onAction }: Props) {
                 }
               }}
             >
-              <strong>{player.name}</strong>
+              <strong>{player.name}{beefMode && selected.includes(player.id) && <span className="selection-check" aria-hidden="true"> ✓</span>}</strong>
               <small>Platz {index + 1}{!eligible ? ' · nicht im Beef' : ''}</small>
             </button>
           );
         })}
       </div>
       {beefMode && (
-        <button type="button" className="primary" disabled={selected.length < 2}
-          onClick={() => onAction({ type, playerIds: selected })}>
-          Beef bestätigen ({selected.length})
-        </button>
+        <>
+          <p className="selection-feedback" role="status" aria-label="Ausgewählte Beef-Spieler" aria-live="polite" aria-atomic="true">
+            {selected.length === 0 ? 'Noch keine Spieler ausgewählt.' : `Ausgewählt (${selected.length}): ${selected.map((id) => playerName(state, id)).join(', ')}.`}
+          </p>
+          <button type="button" className="primary" disabled={selected.length < 2}
+            onClick={() => onAction({ type, playerIds: selected })}>
+            Beef bestätigen ({selected.length})
+          </button>
+        </>
       )}
     </>
   );
 }
 
-export function ActionControls({ state, revision, onAction }: Props) {
+export function ActionFeedback({ message }: { message: string | null }) {
+  return (
+    <p className="action-feedback" role="status" aria-label="Letzte Eingabe" aria-live="polite" aria-atomic="true">
+      {message && <><span aria-hidden="true">✓</span> <span>{message}</span></>}
+    </p>
+  );
+}
+
+export function ActionControls({ state, revision, onAction, feedback }: Props) {
   const round = state.rounds[state.roundIndex]!;
   const phaseKey = `${round.spec.id}:${state.phase}:${revision}`;
   return (
@@ -178,6 +195,7 @@ export function ActionControls({ state, revision, onAction }: Props) {
           <p>Jeder Stich zählt in seiner ursprünglichen Runde.</p>
         </aside>
       )}
+      <ActionFeedback message={feedback} />
       {state.phase === 'announcing'
         ? <BidControls key={phaseKey} state={state} onAction={onAction} />
         : <OutcomeControls key={`${round.spec.id}:${state.phase}`} state={state} revision={revision} onAction={onAction} />}

@@ -76,6 +76,14 @@ test('carried beef, forced bids, undo, and final draws update the same score tab
   await bid(page, 0);
   await tie(page, ['Anna', 'Beat', 'Carla']);
   await tie(page, ['Anna', 'Beat']);
+  await expect(rows.nth(0).locator('td').nth(2).locator('.score-table-total')).toHaveText('7');
+  await expect(rows.nth(0).locator('td').nth(2)).not.toContainText('vorläufig');
+  await expect(rows.nth(0).locator('td').nth(3).locator('.score-table-total')).toHaveText('7');
+  await expect(rows.nth(0).locator('td').nth(0)).toContainText('vorläufig');
+  const footerCells = page.locator('.score-table-grid tfoot td');
+  await expect(footerCells.nth(2).locator('.score-table-total')).toHaveText('7');
+  await expect(footerCells.nth(2)).not.toContainText('vorläufig');
+  await expect(footerCells.nth(0)).toContainText('vorläufig');
   await bid(page, 1);
   await bid(page, 0);
   await expect(page.locator('.announcement-list')).toContainText('Automatisch 1');
@@ -112,4 +120,30 @@ test('carried beef, forced bids, undo, and final draws update the same score tab
   await page.getByRole('button', { name: 'Neue Partie', exact: true }).click();
   await expect(page.getByLabel('Name an Position 1', { exact: true })).toHaveValue('Anna');
   expect(errors).toEqual([]);
+});
+
+test('a dropped beef participant gets final past scores immediately and undo restores uncertainty', async ({ page }) => {
+  await start(page, 2);
+  for (let index = 0; index < 4; index += 1) await bid(page, 0);
+  await tie(page, ['Anna', 'Beat', 'Carla']);
+  await tie(page, ['Anna', 'Beat', 'Carla']);
+  const rows = page.locator('.score-table-grid tbody tr');
+  const footerCells = page.locator('.score-table-grid tfoot td');
+  await expect(rows.nth(0).locator('td').nth(2)).toContainText('vorläufig');
+  await expect(footerCells.nth(3).locator('.score-table-total')).toHaveText('7');
+  await expect(footerCells.nth(3)).not.toContainText('vorläufig');
+  for (let index = 0; index < 3; index += 1) await bid(page, 0);
+  await tie(page, ['Anna', 'Beat']);
+  await expect(rows.nth(0).locator('td').nth(2).locator('.score-table-total')).toHaveText('7');
+  await expect(rows.nth(1).locator('td').nth(2).locator('.score-table-total')).toHaveText('14');
+  await expect(rows.nth(0).locator('td').nth(2)).not.toContainText('vorläufig');
+  await expect(rows.nth(1).locator('td').nth(2)).not.toContainText('vorläufig');
+  await expect(footerCells.nth(2).locator('.score-table-total')).toHaveText('14');
+  await expect(footerCells.nth(2)).not.toContainText('vorläufig');
+  await expect(footerCells.nth(0)).toContainText('vorläufig');
+  await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
+  await expect(rows.nth(0).locator('td').nth(2)).toContainText('vorläufig');
+  await expect(footerCells.nth(2).locator('.score-table-total')).toHaveText('0');
+  await expect(footerCells.nth(2)).toContainText('vorläufig');
+  await expect(footerCells.nth(3).locator('.score-table-total')).toHaveText('7');
 });

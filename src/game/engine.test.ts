@@ -53,6 +53,11 @@ function rejected(game: GameRecord, action: GameAction): void {
 describe('announcements and phase restrictions', () => {
   it('requires the cyclic bidder, prevents illegal bids, and forbids premature outcomes', () => {
     let game = createGame(setup(3));
+    expect(replayGame(game).rounds.map((round) => round.scores)).toEqual([
+      { p1: null, p2: null, p3: null },
+      { p1: null, p2: null, p3: null },
+      { p1: null, p2: null, p3: null },
+    ]);
     rejected(game, { type: 'bid', playerId: 'p2', value: 0 });
     rejected(game, { type: 'bid', playerId: 'p1', value: -1 });
     rejected(game, { type: 'bid', playerId: 'p1', value: 3 });
@@ -118,14 +123,21 @@ describe('beef attribution, eligibility, and scoring', () => {
   it('credits two old Stiche to A and one to B, then finalizes both rounds', () => {
     let game = carriedBeef();
     let state = replayGame(game);
-    expect(state.rounds[0]!.scores).toBeNull();
-    expect(state.totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
+    expect(state.rounds[0]!.scores).toEqual({ p1: null, p2: null, p3: 7, p4: 7 });
+    expect(state.totals).toEqual({ p1: 0, p2: 0, p3: 7, p4: 7 });
     const pendingTable = projectTable(state);
     expect(pendingTable[0]!.status).toBe('pending');
-    expect(pendingTable[0]!.cells.every((cell) => cell.points === null && cell.provisional)).toBe(true);
+    expect(pendingTable[0]!.cells).toEqual([
+      { playerId: 'p1', bid: 0, won: 0, points: null, cumulative: 0, provisional: true },
+      { playerId: 'p2', bid: 0, won: 0, points: null, cumulative: 0, provisional: true },
+      { playerId: 'p3', bid: 0, won: 0, points: 7, cumulative: 7, provisional: false },
+      { playerId: 'p4', bid: 0, won: 0, points: 7, cumulative: 7, provisional: false },
+    ]);
     expect(pendingTable[2]!.cells.every((cell) => cell.bid === null && cell.won === null && cell.cumulative === null)).toBe(true);
     game = bid(game, 'p1', 1);
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 7, p4: 7 });
     game = bid(game, 'p2', 0);
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 7, p4: 7 });
     game = turn(game, 'p1');
     state = replayGame(game);
     expect(state.rounds[0]!.wins).toEqual({ p1: 2, p2: 0, p3: 0, p4: 0 });
@@ -164,9 +176,15 @@ describe('beef attribution, eligibility, and scoring', () => {
   it('restores full eligibility on the next turn after resolution within a round', () => {
     let game = announce(createGame(setup(4, 3)));
     game = turn(game, 'p1', 'p2');
+    expect(replayGame(game).rounds[0]!.scores).toEqual({ p1: null, p2: null, p3: null, p4: null });
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
     game = turn(game, 'p1');
+    expect(replayGame(game).rounds[0]!.scores).toEqual({ p1: null, p2: null, p3: null, p4: null });
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 0 });
     game = turn(game, 'p4');
     expect(replayGame(game).rounds[0]!.wins).toEqual({ p1: 2, p2: 0, p3: 0, p4: 1 });
+    expect(replayGame(game).rounds[0]!.scores).toEqual({ p1: -10, p2: 7, p3: 7, p4: -5 });
+    expect(replayGame(game).totals).toEqual({ p1: -10, p2: 7, p3: 7, p4: -5 });
   });
 
   it('keeps all announcements manual in a multi-card round entered with beef', () => {
@@ -198,12 +216,101 @@ describe('beef attribution, eligibility, and scoring', () => {
     const state = replayGame(game);
     expect(state.rounds.map((round) => round.wins.p2)).toEqual([2, 1, 1, 1, 1, 1]);
     expect(state.rounds.at(-1)!.turnsPlayed).toBe(1);
-    expect(state.rounds.at(-1)!.scores).toBeNull();
+    expect(state.rounds.at(-1)!.scores).toEqual({ p1: null, p2: null, p3: null, p4: null });
     expectConservation(state);
     expect(replayGame(undoGame(game))).toEqual(replayGame(unresolved));
     game = turn(game, 'p3');
     expect(replayGame(game).phase).toBe('complete');
     expect(replayGame(game).rounds.at(-1)!.wins.p3).toBe(1);
+    expect(replayGame(game).rounds.at(-1)!.scores).toEqual({ p1: 7, p2: -5, p3: -5, p4: 7 });
+    expect(replayGame(game).totals).toEqual({ p1: 42, p2: -35, p3: 30, p4: 42 });
+  });
+
+  it('settles a dropped player’s completed exact bid immediately, but not their unfinished current round', () => {
+    let game = createGame(setup(4, 3));
+    game = bid(game, 'p1', 0);
+    game = bid(game, 'p2', 0);
+    game = bid(game, 'p3', 1);
+    game = bid(game, 'p4', 0);
+    game = turn(game, 'p3');
+    game = turn(game, 'p1', 'p2', 'p3');
+    game = turn(game, 'p1', 'p2', 'p3');
+    game = announce(game);
+    const beforeDrop = game;
+    expect(replayGame(game).rounds[0]!.scores).toEqual({ p1: null, p2: null, p3: null, p4: 7 });
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 7 });
+
+    game = turn(game, 'p1', 'p2');
+    const state = replayGame(game);
+    expect(state.beef).toEqual({ eligibleIds: ['p1', 'p2'], pending: { 'round-1': 2, 'round-2': 1 } });
+    expect(state.rounds[0]!.scores).toEqual({ p1: null, p2: null, p3: 11, p4: 7 });
+    expect(state.rounds[1]!.scores).toEqual({ p1: null, p2: null, p3: null, p4: null });
+    expect(state.totals).toEqual({ p1: 0, p2: 0, p3: 11, p4: 7 });
+    const table = projectTable(state);
+    expect(table[0]!.status).toBe('pending');
+    expect(table[0]!.cells[2]).toEqual({
+      playerId: 'p3', bid: 1, won: 1, points: 11, cumulative: 11, provisional: false,
+    });
+    expect(table[1]!.status).toBe('active');
+    expect(table[1]!.cells[2]).toEqual({
+      playerId: 'p3', bid: 0, won: 0, points: null, cumulative: 11, provisional: true,
+    });
+    const restored = replayGame(undoGame(game));
+    expect(restored).toEqual(replayGame(beforeDrop));
+    expect(restored.rounds[0]!.scores).toEqual({ p1: null, p2: null, p3: null, p4: 7 });
+    expect(restored.totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 7 });
+
+    game = turn(game, 'p1', 'p2');
+    expect(replayGame(game).rounds[1]!.scores).toEqual({ p1: null, p2: null, p3: 7, p4: 7 });
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 18, p4: 14 });
+    game = announce(game);
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 18, p4: 14 });
+    expectConservation(replayGame(game));
+  });
+
+  it('keeps settled cumulative columns independent across consecutive carried one-card rounds', () => {
+    let game = announce(createGame(setup(4, 2, 'per-player')));
+    game = turn(game, 'p1', 'p2', 'p3', 'p4');
+    game = turn(game, 'p1', 'p2', 'p3', 'p4');
+    game = turn(announce(game), 'p1', 'p2', 'p3');
+    let state = replayGame(game);
+    expect(state.totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 14 });
+    expect(projectTable(state).slice(0, 2).map((row) => row.cells.map((cell) => [
+      cell.points, cell.cumulative, cell.provisional,
+    ]))).toEqual([
+      [[null, 0, true], [null, 0, true], [null, 0, true], [7, 7, false]],
+      [[null, 0, true], [null, 0, true], [null, 0, true], [7, 14, false]],
+    ]);
+
+    game = turn(announce(game), 'p1', 'p2');
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 21, p4: 21 });
+    game = turn(announce(game), 'p1', 'p2');
+    game = announce(game);
+    state = replayGame(game);
+    expect(state.totals).toEqual({ p1: 0, p2: 0, p3: 28, p4: 28 });
+    const table = projectTable(state);
+    expect(table.map((row) => row.status)).toEqual(['pending', 'pending', 'pending', 'pending', 'active', 'future']);
+    expect(table.slice(0, 4).map((row) => row.cells.map((cell) => [
+      cell.points, cell.cumulative, cell.provisional,
+    ]))).toEqual([
+      [[null, 0, true], [null, 0, true], [7, 7, false], [7, 7, false]],
+      [[null, 0, true], [null, 0, true], [7, 14, false], [7, 14, false]],
+      [[null, 0, true], [null, 0, true], [7, 21, false], [7, 21, false]],
+      [[null, 0, true], [null, 0, true], [7, 28, false], [7, 28, false]],
+    ]);
+    expect(table[4]!.cells).toEqual([
+      { playerId: 'p1', bid: 0, won: 0, points: null, cumulative: 0, provisional: true },
+      { playerId: 'p2', bid: 0, won: 0, points: null, cumulative: 0, provisional: true },
+      { playerId: 'p3', bid: 0, won: 0, points: null, cumulative: 28, provisional: true },
+      { playerId: 'p4', bid: 0, won: 0, points: null, cumulative: 28, provisional: true },
+    ]);
+    expect(table[5]!.cells).toEqual([
+      { playerId: 'p1', bid: null, won: null, points: null, cumulative: null, provisional: false },
+      { playerId: 'p2', bid: null, won: null, points: null, cumulative: null, provisional: false },
+      { playerId: 'p3', bid: null, won: null, points: null, cumulative: null, provisional: false },
+      { playerId: 'p4', bid: null, won: null, points: null, cumulative: null, provisional: false },
+    ]);
+    expectConservation(state);
   });
 });
 
@@ -221,17 +328,35 @@ describe('final draws, replay, and undo', () => {
     let game = finalBeef();
     const before = replayGame(game);
     expect(before.rounds.reduce((sum, round) => sum + round.turnsPlayed, 0)).toBe(5);
+    expect(before.rounds.map((round) => round.scores)).toEqual([
+      { p1: null, p2: null, p3: null, p4: 7 },
+      { p1: null, p2: null, p3: null, p4: 7 },
+      { p1: null, p2: null, p3: null, p4: 7 },
+    ]);
+    expect(before.totals).toEqual({ p1: 0, p2: 0, p3: 0, p4: 21 });
     rejected(game, { type: 'turn', playerIds: ['p1'] });
     rejected(game, { type: 'draw', playerIds: ['p4'] });
     game = applyAction(game, { type: 'draw', playerIds: ['p1', 'p2'] });
     expect(replayGame(game).phase).toBe('final-draw');
+    expect(replayGame(game).rounds.map((round) => round.scores)).toEqual([
+      { p1: null, p2: null, p3: 7, p4: 7 },
+      { p1: null, p2: null, p3: 7, p4: 7 },
+      { p1: null, p2: null, p3: 7, p4: 7 },
+    ]);
+    expect(replayGame(game).totals).toEqual({ p1: 0, p2: 0, p3: 21, p4: 21 });
+    expect(replayGame(undoGame(game))).toEqual(before);
     rejected(game, { type: 'draw', playerIds: ['p3'] });
     const unresolved = game;
     game = applyAction(game, { type: 'draw', playerIds: ['p2'] });
     const state = replayGame(game);
     expect(state.phase).toBe('complete');
     expect(state.rounds.map((round) => round.wins.p2)).toEqual([2, 1, 2]);
-    expect(state.rounds.every((round) => round.scores !== null)).toBe(true);
+    expect(state.rounds.map((round) => round.scores)).toEqual([
+      { p1: 7, p2: -10, p3: 7, p4: 7 },
+      { p1: 7, p2: -5, p3: 7, p4: 7 },
+      { p1: 7, p2: -10, p3: 7, p4: 7 },
+    ]);
+    expect(state.totals).toEqual({ p1: 21, p2: -25, p3: 21, p4: 21 });
     expectConservation(state);
     rejected(game, { type: 'draw', playerIds: ['p2'] });
     rejected(game, { type: 'turn', playerIds: ['p2'] });
@@ -321,10 +446,9 @@ describe('complete games at deck and player-count boundaries', () => {
       expect(round.turnsPlayed).toBe(round.spec.cards);
       expect(Object.values(round.wins).reduce((a, b) => a + b, 0)).toBe(round.spec.cards);
       expect(Object.values(round.bids).reduce<number>((a, b) => a + b!, 0)).not.toBe(round.spec.cards);
-      expect(round.scores).not.toBeNull();
     }
     for (const { id } of state.setup.players) {
-      expect(state.totals[id]).toBe(state.rounds.reduce((sum, round) => sum + round.scores![id]!, 0));
+      expect(state.totals[id]).toBe(state.rounds.reduce((sum, round) => sum + round.scores[id]!, 0));
     }
     expect(projectTable(state).every((row) => row.status === 'final' && row.cells.every((cell) => !cell.provisional))).toBe(true);
     expect(replayGame(JSON.parse(JSON.stringify(game)) as GameRecord)).toEqual(state);

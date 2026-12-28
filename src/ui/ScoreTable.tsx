@@ -9,7 +9,6 @@ export function ScoreTable({ state }: { state: GameState }) {
   const headerRef = useRef<HTMLTableSectionElement>(null);
   const activeRowRef = useRef<HTMLTableRowElement>(null);
   const rows = projectTable(state);
-  const totalsProvisional = state.phase !== 'complete';
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -35,8 +34,8 @@ export function ScoreTable({ state }: { state: GameState }) {
     <div className="score-table">
       <p className="score-table-help" id={descriptionId}>
         Die Spielerspalten bleiben in Sitzreihenfolge. Die Tabelle lässt sich waagrecht und
-        senkrecht scrollen, mit Tastaturfokus auch per Pfeiltasten. Vorläufige Gesamtsummen
-        enthalten nur Punkte bereits abgerechneter Runden; offene Runden werden später ergänzt.
+        senkrecht scrollen, mit Tastaturfokus auch per Pfeiltasten. Feststehende Spielerwerte
+        werden sofort abgerechnet; nur betroffene Beef-Teilnehmer bleiben offen.
       </p>
       <div
         className="score-table-scroll"
@@ -111,7 +110,8 @@ export function ScoreTable({ state }: { state: GameState }) {
                               <dt>Erreicht</dt>
                               <dd>
                                 {cell.won}
-                                {unresolved ? ' vorläufig' : row.status === 'active' ? ' bisher' : ''}
+                                {unresolved && cell.points === null && state.beef?.eligibleIds.includes(cell.playerId)
+                                  ? ' vorläufig' : row.status === 'active' ? ' bisher' : ''}
                               </dd>
                             </div>
                             <div>
@@ -130,16 +130,20 @@ export function ScoreTable({ state }: { state: GameState }) {
           <tfoot>
             <tr>
               <th className="score-table-round" scope="row">
-                {totalsProvisional ? 'Gesamtstand' : 'Endstand'}
-                <span className="score-table-status">{totalsProvisional ? 'vorläufig' : 'Alle Runden abgerechnet'}</span>
+                {state.phase === 'complete' ? 'Endstand' : 'Gesamtstand'}
+                <span className="score-table-status">{state.phase === 'complete' ? 'Alle Runden abgerechnet' : 'Abgerechnete Spielerwerte'}</span>
               </th>
-              {state.setup.players.map((player) => (
-                <td className="score-table-cell" key={player.id}>
-                  <span className="score-table-total-label">Gesamtpunkte</span>
-                  <strong className="score-table-total">{state.totals[player.id]}</strong>
-                  {totalsProvisional && <span className="score-table-provisional">vorläufig</span>}
-                </td>
-              ))}
+              {state.setup.players.map((player) => {
+                const pending = state.rounds.some((round) =>
+                  round.turnsPlayed === round.spec.cards && round.scores[player.id] === null);
+                return (
+                  <td className="score-table-cell" key={player.id}>
+                    <span className="score-table-total-label">Gesamtpunkte</span>
+                    <strong className="score-table-total">{state.totals[player.id]}</strong>
+                    {pending && <span className="score-table-provisional">vorläufig · Beef</span>}
+                  </td>
+                );
+              })}
             </tr>
           </tfoot>
         </table>
