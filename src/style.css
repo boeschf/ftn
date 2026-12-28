@@ -1,143 +1,75 @@
 :root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #1f3029;
+  color: #21362c;
   background: #f3f4ee;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  line-height: 1.6;
+  line-height: 1.5;
 }
 
-* {
-  box-sizing: border-box;
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+main { width: min(100% - 2rem, 92rem); margin-inline: auto; padding-block: 2rem; }
+h1, h2, h3 { line-height: 1.2; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .3rem 0 0; letter-spacing: -.04em; }
+h1 span { font-size: .5em; letter-spacing: normal; font-weight: 500; }
+h2 { margin: 0 0 1rem; font-size: 1.5rem; }
+h3 { font-size: 1.15rem; margin: 1rem 0; }
+p { margin: 0 0 1rem; }
+button, input, select { font: inherit; }
+button {
+  min-height: 44px; padding: .65rem .9rem; border: 1px solid #9eafa2;
+  border-radius: .45rem; color: inherit; background: #fffefa; cursor: pointer;
+  overflow-wrap: anywhere;
 }
+button:hover:not(:disabled) { background: #e7eee4; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button[aria-pressed="true"] { color: white; background: #2a5841; border-color: #2a5841; }
+button.primary { color: white; background: #2a5841; border-color: #2a5841; font-weight: 650; }
+button.primary:hover:not(:disabled) { background: #1a402d; }
+:focus-visible { outline: 3px solid #337454; outline-offset: 3px; }
+small { font-size: .85rem; }
+fieldset { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+legend { font-weight: 650; margin-bottom: .65rem; }
+summary { cursor: pointer; min-height: 44px; padding-block: .65rem; font-weight: 650; }
+.page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
+.eyebrow { color: #496250; font-size: .8rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; margin: 0 0 .5rem; }
+.game-toolbar { display: flex; gap: .5rem; flex-wrap: wrap; }
+.storage-notice { font-size: .88rem; color: #5d5140; }
+.phase-status { font-weight: 650; padding: .7rem 0; overflow-wrap: anywhere; }
+.error { color: #8b2020; background: #fff0ef; border: 1px solid #b36760; border-radius: .4rem; padding: .8rem; }
+.game-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.game-layout > * { min-width: 0; }
+.action-panel { border: 1px solid #ccd6c9; background: #fffef9; border-radius: .7rem; padding: 1.25rem; }
+.action-panel h2 { margin-top: .5rem; }
+.notice, .beef-pool { border-left: 4px solid #a16b22; background: #fbf2dd; padding: .8rem; margin-bottom: 1rem; }
+.beef-pool ul { padding-left: 1.2rem; margin: .5rem 0; }
+.beef-pool p { margin-bottom: 0; font-size: .9rem; }
+.number-choices { display: flex; gap: .5rem; flex-wrap: wrap; }
+.number-choices button { min-width: 48px; min-height: 48px; font-size: 1.1rem; }
+.confirm-bid { width: 100%; }
+.mode-switch { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+.mode-switch button { flex: 1 1 9rem; }
+.player-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .65rem; margin-bottom: 1rem; }
+.player-choices button { min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; }
+.player-choices strong { max-width: 100%; overflow-wrap: anywhere; }
+.announcement-details { border-top: 1px solid #dce1d8; margin-top: 1rem; }
+.announcement-list { padding-left: 1.4rem; }
+.announcement-list li { padding: .5rem .3rem; border-bottom: 1px solid #e1e6dd; }
+.announcement-list li > span, .announcement-list li > strong, .announcement-list small { display: block; overflow-wrap: anywhere; }
+.announcement-list li[aria-current="step"] { border-left: 3px solid #2a5841; padding-left: .7rem; }
+.completion { background: #e7eee0; border: 1px solid #a9bba3; padding: 1.25rem; border-radius: .7rem; margin-bottom: 1.25rem; }
+.completion li { overflow-wrap: anywhere; }
+.rules-reference { margin-top: 1.5rem; max-width: 75ch; color: #435d4c; }
 
-body {
-  margin: 0;
-  min-width: 280px;
+@media (min-width: 1100px) {
+  .game-layout:not(.game-layout-complete) { grid-template-columns: minmax(0, 1fr) 23rem; }
 }
-
-main {
-  width: min(100% - 2rem, 58rem);
-  margin-inline: auto;
-  padding-block: 3rem 2rem;
-}
-
-.page-header {
-  margin-bottom: 2.5rem;
-}
-
-.eyebrow {
-  margin: 0;
-  color: #425c4b;
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-h1,
-h2 {
-  line-height: 1.2;
-  text-wrap: balance;
-}
-
-h1 {
-  margin-block: 0.65rem 1rem;
-  font-size: clamp(2rem, 7vw, 3.5rem);
-  letter-spacing: -0.04em;
-}
-
-h2 {
-  margin-block: 0 1rem;
-  font-size: clamp(1.35rem, 4vw, 1.75rem);
-}
-
-p {
-  max-width: 70ch;
-  margin-block: 0 1rem;
-}
-
-.intro {
-  font-size: 1.1rem;
-}
-
-section {
-  margin-block: 1.5rem;
-  padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid #d0d8cc;
-  border-radius: 0.8rem;
-  background: #fffef9;
-}
-
-.table-scroll {
-  overflow-x: auto;
-  margin-top: 1.5rem;
-  border: 1px solid #d0d8cc;
-  border-radius: 0.35rem;
-}
-
-.table-scroll:focus-visible {
-  outline: 3px solid #37694f;
-  outline-offset: 4px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-
-caption {
-  padding: 0.75rem 1rem;
-  text-align: left;
-  font-weight: 600;
-  color: #425c4b;
-}
-
-th,
-td {
-  padding: 0.65rem 1rem;
-  border-top: 1px solid #dce1d8;
-  white-space: nowrap;
-}
-
-thead {
-  background: #e9efe4;
-}
-
-tbody tr:nth-child(even) {
-  background: #f6f7f1;
-}
-
-.rules-list {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
-.rules-list li + li {
-  margin-top: 0.9rem;
-}
-
-footer {
-  color: #425c4b;
-  font-size: 0.9rem;
-  padding-top: 0.5rem;
-}
-
 @media (max-width: 480px) {
-  main {
-    width: calc(100% - 1rem);
-    padding-top: 1.5rem;
-  }
-
-  .page-header {
-    padding-inline: 0.5rem;
-  }
-
-  th,
-  td {
-    padding-inline: 0.75rem;
-  }
+  main { width: calc(100% - 1rem); padding-block: 1rem; }
+  h1 span { display: block; margin-top: .4rem; }
+  .action-panel { padding: 1rem; }
+  .game-toolbar { width: 100%; }
+  .game-toolbar button { flex: 1 1 8rem; }
 }

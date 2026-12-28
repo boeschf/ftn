@@ -1,132 +1,109 @@
-import { generateSchedule } from './game/schedule';
-import { scoreRound } from './game/scoring';
-import { defaultMaxCards } from './game/setup';
-import type { GameSetup } from './game/types';
-
-const players = [
-  { id: 'anna', name: 'Anna' },
-  { id: 'beat', name: 'Beat' },
-  { id: 'carla', name: 'Carla' },
-  { id: 'david', name: 'David' },
-] as const;
-
-const setup: GameSetup = {
-  players,
-  maxCards: defaultMaxCards(players.length),
-  oneCardRounds: 'per-player',
-};
-const schedule = generateSchedule(setup);
-const playerNames = new Map(players.map((player) => [player.id as string, player.name]));
-const scoringExamples = [
-  { bid: 0, won: 0 },
-  { bid: 2, won: 2 },
-  { bid: 1, won: 0 },
-] as const;
+import { useEffect, useMemo, useState } from 'react';
+import { applyAction, createGame, replayGame, undoGame } from './game/engine';
+import { GameRuleError } from './game/errors';
+import type { GameAction, GameRecord, GameSetup } from './game/types';
+import { ActionControls } from './ui/ActionControls';
+import { ScoreTable } from './ui/ScoreTable';
+import { SetupForm } from './ui/SetupForm';
 
 export default function App() {
+  const [game, setGame] = useState<GameRecord | null>(null);
+  const [previousSetup, setPreviousSetup] = useState<GameSetup | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const state = useMemo(() => game ? replayGame(game) : null, [game]);
+
+  useEffect(() => {
+    if (!game || game.actions.length === 0) return;
+    const warnOnReload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnOnReload);
+    return () => window.removeEventListener('beforeunload', warnOnReload);
+  }, [game]);
+
+  function recordAction(action: GameAction) {
+    if (!game) return;
+    try {
+      setGame(applyAction(game, action));
+      setRevision((value) => value + 1);
+      setError(null);
+    } catch (error) {
+      if (!(error instanceof GameRuleError)) throw error;
+      setError('Diese Eingabe ist in der aktuellen Spielsituation nicht erlaubt. Bitte die Auswahl prüfen.');
+    }
+  }
+
+  function newGame() {
+    if (!game || !window.confirm('Aktuelle Partie verwerfen und eine neue Partie einrichten? Alle Eingaben dieser Partie gehen verloren.')) return;
+    setPreviousSetup(game.setup);
+    setGame(null);
+    setError(null);
+  }
+
+  const round = state?.rounds[state.roundIndex];
+  const bidder = state?.setup.players.find((player) => player.id === state.nextBidderId);
+  const announcement = !state ? 'Neue Partie einrichten.'
+    : state.phase === 'complete' ? 'Partie abgeschlossen. Alle Punkte stehen fest.'
+      : state.phase === 'announcing' ? `Runde ${state.roundIndex + 1}. ${bidder!.name} sagt an.`
+        : state.phase === 'final-draw' ? 'Spielende: Entscheidungsziehen für den offenen Beef.'
+          : `Runde ${state.roundIndex + 1}. Stich ${round!.turnsPlayed + 1} von ${round!.spec.cards}.`;
+  const highest = state ? Math.max(...Object.values(state.totals)) : 0;
+  const winners = state?.setup.players.filter((player) => state.totals[player.id] === highest) ?? [];
+
   return (
     <main>
       <header className="page-header">
-        <p className="eyebrow">FTN · Schweizer Jasskarten</p>
-        <h1>Regelübersicht</h1>
-        <p className="intro">
-          Rundenplan und Punkte auf einen Blick. Diese Übersicht verwendet die
-          Spielregeln der Anwendung, ist aber noch keine spielbare Punkteerfassung.
-        </p>
+        <div>
+          <p className="eyebrow">Schweizer Karten · 36 Karten</p>
+          <h1>FTN <span>Punkte zählen.</span></h1>
+        </div>
+        {game && (
+          <nav className="game-toolbar" aria-label="Partie verwalten">
+            <button type="button" disabled={game.actions.length === 0} onClick={() => {
+              setGame(undoGame(game));
+              setRevision((value) => value + 1);
+              setError(null);
+            }}>Letzte Eingabe zurücknehmen</button>
+            <button type="button" onClick={newGame}>Neue Partie</button>
+          </nav>
+        )}
       </header>
-
-      <section aria-labelledby="schedule-heading">
-        <h2 id="schedule-heading">Ein Rundenplan für vier Personen</h2>
-        <p>
-          {players.map((player) => player.name).join(', ')} spielen in dieser
-          Reihenfolge. Der Standard sind maximal {setup.maxCards} Karten pro
-          Person und hier eine Ein-Karten-Runde pro Person.
-        </p>
-        <p>
-          Normale Runden und Ein-Karten-Runden wechseln ihre Startperson
-          unabhängig voneinander. Beide beginnen bei Anna.
-        </p>
-        <div className="table-scroll" role="region" aria-label="Rundenplan" tabIndex={0}>
-          <table>
-            <caption>Berechneter Plan: {schedule.length} Runden</caption>
-            <thead>
-              <tr>
-                <th scope="col">Runde</th>
-                <th scope="col">Karten pro Person</th>
-                <th scope="col">Rundenart</th>
-                <th scope="col">Startperson</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedule.map((round, index) => (
-                <tr key={round.id}>
-                  <th scope="row">{index + 1}</th>
-                  <td>{round.cards}</td>
-                  <td>{round.kind === 'one-card' ? 'Ein-Karten-Runde' : 'Normale Runde'}</td>
-                  <td>{playerNames.get(round.starterId)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section aria-labelledby="scoring-heading">
-        <h2 id="scoring-heading">Punkte berechnen</h2>
-        <p>
-          Genau null Stiche angesagt und erreicht ergeben 7 Punkte. Jede andere
-          genaue Ansage ergibt die erreichten Stiche zum Quadrat plus 10. Bei
-          einer verfehlten Ansage gibt es −5 Punkte pro Stich Abweichung.
-        </p>
-        <div className="table-scroll" role="region" aria-label="Punktebeispiele" tabIndex={0}>
-          <table>
-            <caption>Beispiele aus der Punkteberechnung</caption>
-            <thead>
-              <tr>
-                <th scope="col">Angesagt</th>
-                <th scope="col">Erreicht</th>
-                <th scope="col">Punkte</th>
-              </tr>
-            </thead>
-            <tbody>
-              {scoringExamples.map(({ bid, won }) => (
-                <tr key={`${bid}-${won}`}>
-                  <td>{bid}</td>
-                  <td>{won}</td>
-                  <td>{scoreRound(bid, won)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section aria-labelledby="rules-heading">
-        <h2 id="rules-heading">Ansagen, Stiche und Beef</h2>
-        <ul className="rules-list">
-          <li>
-            Alle sagen der Reihe nach zwischen null und der aktuellen Kartenzahl
-            an. Die letzte Person darf die Summe der Ansagen nicht genau auf die
-            Kartenzahl bringen.
-          </li>
-          <li>
-            Jeder ausgespielte Zug erzeugt einen Stich. Ein Gleichstand startet
-            oder verlängert einen Beef; nur die darin verbliebenen Personen
-            können ihn gewinnen.
-          </li>
-          <li>
-            Beef kann über Rundengrenzen bestehen bleiben. Die spätere Gewinnerin
-            oder der spätere Gewinner erhält jeden offenen Stich in dessen
-            ursprünglicher Runde, ohne zusätzliche Beef-Punkte.
-          </li>
-          <li>
-            Rundenpunkte stehen erst fest, wenn alle Züge gespielt und alle
-            Stiche der Runde geklärt sind. Offener Beef am Spielende wird durch
-            Ziehen entschieden; dabei entstehen keine neuen Stiche.
-          </li>
-        </ul>
-      </section>
-      <footer>Regelübersicht · keine Eingabe, Speicherung oder laufende Partie</footer>
+      <p className="storage-notice">Noch ohne Speicherung: Die Partie bleibt nur in diesem Tab. Beim Neuladen gehen Eingaben verloren.</p>
+      <p className="phase-status" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!state ? (
+        <SetupForm {...(previousSetup ? { initialSetup: previousSetup } : {})} onStart={(setup) => {
+          setGame(createGame(setup));
+          setRevision((value) => value + 1);
+          setError(null);
+        }} />
+      ) : (
+        <>
+          {state.phase === 'complete' && (
+            <section className="completion" aria-labelledby="completion-heading">
+              <p className="eyebrow">Endstand</p>
+              <h2 id="completion-heading">{winners.length === 1 ? 'Gewonnen!' : 'Gemeinsamer Sieg!'}</h2>
+              <ul>{winners.map((player) => (
+                <li key={player.id}><strong>{player.name}</strong> · Platz {state.setup.players.indexOf(player) + 1} · {highest} Punkte</li>
+              ))}</ul>
+              <p>Die vollständige Abrechnung steht in der Tabelle. Mit „Zurücknehmen“ lässt sich auch die letzte Entscheidung korrigieren.</p>
+            </section>
+          )}
+          <div className={`game-layout${state.phase === 'complete' ? ' game-layout-complete' : ''}`}>
+            <ScoreTable state={state} />
+            {state.phase !== 'complete' && game && (
+              <ActionControls state={state} revision={revision} onAction={recordAction} />
+            )}
+          </div>
+        </>
+      )}
+      <details className="rules-reference">
+        <summary>Punkte und Beef kurz erklärt</summary>
+        <p>Genau 0 angesagt und erreicht: 7 Punkte. Sonst bei genauer Ansage: erreichte Stiche zum Quadrat plus 10. Bei Abweichung: −5 Punkte je Stich daneben.</p>
+        <p>Gleich hohe Karten erzeugen Beef. Nur die verbliebenen Teilnehmer können die offenen Stiche gewinnen. Jeder Stich bleibt seiner ursprünglichen Runde zugeordnet. Entscheidungsziehen am Spielende erzeugt keinen neuen Stich.</p>
+      </details>
     </main>
   );
 }
