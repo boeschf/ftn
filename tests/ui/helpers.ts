@@ -33,7 +33,7 @@ export async function start(
   playerNames: readonly string[] = names,
   oneCardRounds: 'single' | 'per-player' = 'single',
 ) {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByLabel('Anzahl Personen', { exact: true }).selectOption(String(playerNames.length));
   await page.getByLabel('Maximale Karten pro Person', { exact: true }).fill(String(cards));
   await page.getByLabel('Ein-Karten-Runden', { exact: true }).selectOption(oneCardRounds);

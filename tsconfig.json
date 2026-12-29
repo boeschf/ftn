@@ -18,5 +18,5 @@
     "noEmit": true,
     "types": ["vite/client", "vite-plugin-pwa/client", "node"]
   },
-  "include": ["src", "tests/ui", "tests/pwa", "vite.config.ts", "playwright.config.ts", "playwright.pwa.config.ts"]
+  "include": ["src", "tests/ui", "tests/pwa", "vite.config.ts", "playwright.config.ts", "playwright.pwa.config.ts", "playwright.pages.config.ts"]
 }

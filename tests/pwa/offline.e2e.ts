@@ -19,18 +19,18 @@ async function savedRecord(page: Page) {
 }
 
 test('first successful precache supports offline navigation, launch, and reload', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expectOfflineReady(page);
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Spiel starten', exact: true })).toBeVisible();
   await expectOfflineReady(page);
-  await page.goto('/offline-entry');
+  await page.goto('./offline-entry');
   await expect(page.getByRole('button', { name: 'Spiel starten', exact: true })).toBeVisible();
   await expectOfflineReady(page);
   await page.close();
   const reopened = await context.newPage();
-  await reopened.goto('/');
+  await reopened.goto('./');
   expect(context.pages()).toHaveLength(1);
   await expect(reopened.getByRole('button', { name: 'Spiel starten', exact: true })).toBeVisible();
   await expectOfflineReady(reopened);
@@ -73,7 +73,7 @@ test('saved bidding resumes offline, accepts input, and preserves Undo through a
 });
 
 test('German standalone manifest and local install icons are valid and precached', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expectOfflineReady(page);
   const result = await page.evaluate(async () => {
     const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
@@ -122,19 +122,20 @@ test('German standalone manifest and local install icons are valid and precached
     const scope = new URL(manifest.scope, manifestLink.href);
     const start = new URL(manifest.start_url, manifestLink.href);
     const id = new URL(manifest.id, manifestLink.href);
+    const appRoot = new URL('./', location.href).href;
     return {
       manifest, decoded, cachedAppAssets,
-      localScope: scope.origin === location.origin,
-      localStart: start.origin === location.origin && start.href.startsWith(scope.href),
-      localId: id.origin === location.origin,
+      appScope: scope.href === appRoot,
+      appStart: start.href === appRoot,
+      appId: id.href === appRoot,
     };
   });
   expect(result.manifest).toMatchObject({ short_name: 'FTN', lang: 'de', display: 'standalone' });
   expect(result.manifest.name).toContain('FTN');
   expect(result.manifest.name).toMatch(/Punkte|zählen/);
-  expect(result.localScope).toBe(true);
-  expect(result.localStart).toBe(true);
-  expect(result.localId).toBe(true);
+  expect(result.appScope).toBe(true);
+  expect(result.appStart).toBe(true);
+  expect(result.appId).toBe(true);
   expect(result.manifest.icons).toEqual(expect.arrayContaining([
     expect.objectContaining({ sizes: '192x192', purpose: 'any' }),
     expect.objectContaining({ sizes: '512x512', purpose: 'any' }),
@@ -160,7 +161,7 @@ test('a real updated worker waits without skipWaiting, claiming clients, or relo
   await bid(page, 1);
   const record = await savedRecord(page);
   const other = await context.newPage();
-  await other.goto('/');
+  await other.goto('./');
   await expectOfflineReady(other);
   for (const tab of [page, other]) {
     await tab.evaluate(() => {
