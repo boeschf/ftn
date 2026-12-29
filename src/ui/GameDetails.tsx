@@ -60,7 +60,8 @@ export function GameDetails({ state, selection, onClose }: {
             <h3>Diese Partie</h3>
             <p>{state.setup.players.length} Personen · maximal {state.setup.maxCards} Karten · {state.setup.oneCardRounds === 'single' ? 'eine Ein-Karten-Runde' : 'eine Ein-Karten-Runde pro Person'}.</p>
             <ol>{state.setup.players.map((player) => <li key={player.id}>{player.name}</li>)}</ol>
-            <p className="storage-warning">Noch ohne Speicherung: Alle Eingaben bleiben nur in diesem Tab. Neuladen oder Schließen kann die Partie verlieren. Offline-Installation und Wiederherstellung sind noch nicht verfügbar.</p>
+            <p>Bei verfügbarem Browserspeicher und Tab-Schutz wird die Partie automatisch auf diesem Gerät gespeichert. Der Speicherstatus im Kopf zeigt, ob das gelungen ist; bei Fehlern bleiben Änderungen nur in diesem Tab. Nur ein Tab darf die Partie bearbeiten. Browserdaten zu löschen kann auch den Spielstand entfernen; es gibt keine Synchronisierung oder automatische Sicherung.</p>
+            <p>Offline-Start ist nach erfolgreichem Laden der Produktionsversion über HTTPS verfügbar. Eine lokale Entwicklungsseite ist kein Offline-Nachweis. Neue Versionen laden eine laufende Partie nicht automatisch neu; für ein bereitstehendes Update erst speichern, dann alle FTN-Tabs schließen und neu öffnen.</p>
           </section>
         </div>
       ) : round && (

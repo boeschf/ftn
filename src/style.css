@@ -62,8 +62,24 @@ summary { min-height: 44px; padding: .65rem .75rem; cursor: pointer; }
 .setup-header { padding: .75rem .25rem 1rem; }
 .setup-header h1 { font-size: 2rem; }
 .setup-header h1 span { font-size: 1rem; font-weight: 500; letter-spacing: normal; }
-.app-setup > .storage-warning { font-size: .9rem; }
-.storage-warning { padding: .75rem; border-left: 3px solid var(--amber-strong); background: var(--amber-soft); }
+.setup-storage-note, .offline-note { font-size: .85rem; color: var(--muted); }
+.storage-alert {
+  grid-column: 1 / -1;
+  flex: none;
+  margin: .25rem 0;
+  padding: .5rem .6rem;
+  border: 1px solid var(--amber);
+  border-radius: .5rem;
+  color: var(--text);
+  background: var(--amber-soft);
+}
+.play-header .storage-alert { max-height: 24dvh; overflow: auto; }
+.storage-alert h2 { margin: 0 0 .25rem; font-size: .9rem; }
+.storage-alert p { margin: 0 0 .4rem; font-size: .8rem; }
+.storage-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.storage-actions button { flex: 1 1 0; min-width: 0; padding: .4rem .5rem; font-size: .8rem; }
+.menu-note { margin: .4rem .5rem; color: var(--muted); font-size: .75rem; }
+.read-only-label { padding: .5rem .25rem; color: var(--muted); font-size: .8rem; }
 .app-game {
   display: flex;
   flex-direction: column;

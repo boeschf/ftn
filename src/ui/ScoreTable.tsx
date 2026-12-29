@@ -92,7 +92,7 @@ export function ScoreTable({ state, feedback, view, interaction }: Props) {
             {rows.map((row) => {
               const current = row.spec.index === state.roundIndex;
               const active = current && state.phase !== 'complete';
-              const outcomes = active && outcomePhase && view === 'play';
+              const outcomes = active && outcomePhase && view === 'play' && !interaction.readOnly;
               const unresolved = (state.beef?.pending[row.spec.id] ?? 0) > 0;
               return (
                 <Fragment key={row.spec.id}>

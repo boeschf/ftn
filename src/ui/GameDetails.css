@@ -37,4 +37,4 @@
 .round-player-details dl > div { display: flex; justify-content: space-between; gap: 1rem; }
 .round-player-details dt { color: var(--muted); }
 .round-player-details dd { margin: 0; font-weight: 650; }
-.detail-notice, .storage-warning { padding: .75rem; border-left: 3px solid var(--amber-strong); background: var(--amber-soft); }
+.detail-notice { padding: .75rem; border-left: 3px solid var(--amber-strong); background: var(--amber-soft); }

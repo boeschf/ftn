@@ -5,6 +5,7 @@ export interface BeefDraft {
 
 export interface TableInteraction {
   readonly beefMode: boolean;
+  readonly readOnly: boolean;
   readonly onPlayerTap: (playerId: string) => void;
   readonly onPlayerHold: (playerId: string) => void;
   readonly onDetails: (roundId: string, playerId?: string) => void;
