@@ -1,149 +1,133 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import {
+  bid, detailValue, expectBoundedPage, expectProvisional, menuAction, names, openHistory,
+  playerButton, receipt, returnToGame, round, scoreCell, start, tie, undo, zeroBids,
+} from './helpers';
 
-const names = ['Anna', 'Beat', 'Carla', 'David'];
-
-function playerButton(page: Page, name: string) {
-  return page.locator('.player-choices').getByRole('button', { name: new RegExp(`^${name}\\b`) });
-}
-
-async function start(page: Page, cards: number) {
-  await page.goto('/');
-  await page.getByLabel('Maximale Karten pro Person', { exact: true }).fill(String(cards));
-  await page.getByLabel('Ein-Karten-Runden', { exact: true }).selectOption('single');
-  for (const [index, name] of names.entries()) {
-    await page.getByLabel(`Name an Position ${index + 1}`, { exact: true }).fill(name);
-  }
-  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
-}
-
-async function bid(page: Page, value: number) {
-  await page.getByRole('button', { name: `${value} Stiche`, exact: true }).click();
-  await page.getByRole('button', { name: 'Ansage bestätigen', exact: true }).click();
-}
-
-async function tie(page: Page, tied: readonly string[]) {
-  await page.getByRole('button', { name: 'Beef auswählen', exact: true }).click();
-  for (const name of tied) await playerButton(page, name).click();
-  await page.getByRole('button', { name: `Beef bestätigen (${tied.length})`, exact: true }).click();
-}
-
-test('long duplicate names stay inside a narrow page while the player table scrolls', async ({ page }) => {
-  await page.goto('/');
-  await page.getByLabel('Anzahl Personen', { exact: true }).selectOption('18');
+test('long duplicate names stay bounded while only the player table scrolls', async ({ page }) => {
   const longName = 'AlexandertestnameOhneLeerzeichen'.repeat(3);
-  for (let index = 1; index <= 18; index += 1) {
-    await page.getByLabel(`Name an Position ${index}`, { exact: true })
-      .fill(index <= 2 ? longName : `Person ${index}`);
-  }
-  await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
-  await expect(page.getByRole('columnheader', { name: `Platz 1 ${longName}` })).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: `Platz 2 ${longName}` })).toBeAttached();
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await start(page, 2, Array.from({ length: 18 }, (_, index) => index < 2 ? longName : `Person ${index + 1}`));
+  const headers = page.getByRole('columnheader');
+  await expect(headers.filter({ hasText: 'Platz 1' }).first()).toContainText(longName);
+  await expect(headers.filter({ hasText: 'Platz 2' }).first()).toContainText(longName);
+  await expectBoundedPage(page);
   const scroll = page.getByRole('region', { name: 'Punktetabelle, scrollbar' });
   expect(await scroll.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   await scroll.focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  expect(await page.locator('.game-layout').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(2);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expectBoundedPage(page);
+  await openHistory(page);
+  await expect(round(page, 2)).toBeAttached();
+  await expectBoundedPage(page);
+  await returnToGame(page);
+  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
 });
 
-test('undo clears an old unconfirmed outcome selection and preserves one-tap keyboard focus', async ({ page }) => {
+test('undo clears an unconfirmed Beef draft and keeps one-tap keyboard focus', async ({ page }) => {
   await start(page, 3);
-  for (let index = 0; index < 4; index += 1) await bid(page, 0);
-  await tie(page, ['Anna', 'Beat']);
-  await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Stich 1 von 3', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Einzelner Gewinner', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await zeroBids(page);
+  await tie(page);
+  await page.getByRole('button', { name: 'Beef auswählen', exact: true }).click();
+  await playerButton(page, 'Anna').click();
+  await undo(page);
   await expect(page.getByRole('button', { name: /^Beef bestätigen/ })).toHaveCount(0);
+  await expect(page.locator('.score-table-cell-selected')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Beef auswählen', exact: true })).toBeVisible();
   await playerButton(page, 'Carla').focus();
   await playerButton(page, 'Carla').press('Space');
-  await expect(page.getByRole('heading', { name: 'Stich 2 von 3', exact: true })).toBeVisible();
+  await expect(receipt(page)).toContainText('Stich 1 · Gewinner erfasst: Carla · Platz 3');
   await expect(playerButton(page, 'Carla')).toBeFocused();
-  await expect(page.locator('.score-table-grid tbody tr').first().locator('td').nth(2)).toContainText('1 bisher');
+  await playerButton(page, 'Carla').press('Enter');
+  await expect(receipt(page)).toContainText('Stich 2 · Gewinner erfasst: Carla · Platz 3');
+  await expect(page.getByRole('button', { name: 'Beef auswählen', exact: true })).toBeVisible();
 });
 
-test('carried beef, forced bids, undo, and final draws update the same score table', async ({ page }) => {
+test('carried Beef, forced bids, undo, and final draws retain individual settlement', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await start(page, 2);
-  const rows = page.locator('.score-table-grid tbody tr');
-  expect(await rows.nth(1).locator('td').allTextContents()).toEqual(['', '', '', '']);
-  for (let index = 0; index < 3; index += 1) await bid(page, 0);
+  await start(page);
+  await expect(round(page, 1)).toHaveCount(0);
+  for (let index = 0; index < 3; index += 1) await bid(page);
   await expect(page.getByRole('button', { name: '2 Stiche', exact: true })).toBeDisabled();
-  await bid(page, 0);
+  await bid(page);
   await tie(page, ['Anna', 'Beat', 'Carla']);
-  await tie(page, ['Anna', 'Beat']);
-  await expect(rows.nth(0).locator('td').nth(2).locator('.score-table-total')).toHaveText('7');
-  await expect(rows.nth(0).locator('td').nth(2)).not.toContainText('vorläufig');
-  await expect(rows.nth(0).locator('td').nth(3).locator('.score-table-total')).toHaveText('7');
-  await expect(rows.nth(0).locator('td').nth(0)).toContainText('vorläufig');
-  const footerCells = page.locator('.score-table-grid tfoot td');
-  await expect(footerCells.nth(2).locator('.score-table-total')).toHaveText('7');
-  await expect(footerCells.nth(2)).not.toContainText('vorläufig');
-  await expect(footerCells.nth(0)).toContainText('vorläufig');
+  await tie(page);
+  await expect(scoreCell(page, 0, 2).locator('.score-table-total')).toHaveText('7');
+  await expectProvisional(scoreCell(page, 0, 2), false);
+  await expect(scoreCell(page, 0, 3).locator('.score-table-total')).toHaveText('7');
+  await expectProvisional(scoreCell(page, 0, 0));
+  await round(page, 0).getByRole('rowheader').getByRole('button').click();
+  await expect(detailValue(page, 'Carla', 'Gesamt nach dieser Runde')).toHaveText('7');
+  await expect(detailValue(page, 'Anna', 'Gesamt nach dieser Runde')).toHaveText('0 · vorläufig');
+  await page.getByRole('dialog').getByRole('button', { name: 'Schließen', exact: true }).click();
   await bid(page, 1);
-  await bid(page, 0);
-  await expect(page.locator('.announcement-list')).toContainText('Automatisch 1');
+  await bid(page);
+  await menuAction(page, 'Rundendetails');
+  const details = page.getByRole('dialog');
+  await expect(details).toContainText(/Automatisch.*1/);
+  await details.getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect(playerButton(page, 'Carla')).toBeDisabled();
   await expect(playerButton(page, 'David')).toBeDisabled();
   await playerButton(page, 'Anna').tap();
-  await expect(rows.nth(0).locator('td').first().locator('.score-table-total')).toHaveText('-10');
-  await expect(rows.nth(1).locator('td').first().locator('.score-table-total')).toHaveText('1');
-  await expect(rows.nth(1).locator('td').nth(3).locator('.score-table-total')).toHaveText('2');
-  await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
-  await expect(rows.nth(0).locator('th')).toContainText('Offen · Beef');
-  await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
-  await expect(page.locator('.announcement-list')).not.toContainText('Automatisch 1');
-  await bid(page, 0);
+  await expect(scoreCell(page, 0, 0).locator('.score-table-total')).toHaveText('-10');
+  await expect(scoreCell(page, 1, 0).locator('.score-table-total')).toHaveText('1');
+  await expect(scoreCell(page, 1, 3).locator('.score-table-total')).toHaveText('2');
+  await undo(page);
+  await expectProvisional(scoreCell(page, 0, 0));
+  await undo(page);
+  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await menuAction(page, 'Rundendetails');
+  await expect(details).not.toContainText(/Automatisch.*1/);
+  await details.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await bid(page);
   await playerButton(page, 'Anna').click();
-  for (let index = 0; index < 4; index += 1) await bid(page, 0);
+  await zeroBids(page);
   await tie(page, ['Anna', 'Beat', 'Carla']);
   await tie(page, ['Anna', 'Beat', 'Carla']);
-  await expect(page.getByRole('heading', { name: 'Entscheidungsziehen', exact: true })).toBeVisible();
-  await tie(page, ['Anna', 'Beat']);
+  await expect(receipt(page)).toContainText('Runde 3 · Stich 2 · Beef erfasst');
+  await tie(page);
+  await expect(receipt(page)).toContainText('Entscheidungsziehen · Beef erfasst');
   await expect(playerButton(page, 'Carla')).toBeDisabled();
   await playerButton(page, 'Beat').click();
-  await expect(page.getByRole('heading', { name: 'Gewonnen!', exact: true })).toBeVisible();
   await expect(page.locator('.completion')).toContainText('Carla');
-  await expect(page.locator('.score-table-grid tfoot')).toContainText('Alle Runden abgerechnet');
-  await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Entscheidungsziehen', exact: true })).toBeVisible();
+  await expect(page.locator('.score-table-provisional')).toHaveCount(0);
+  await undo(page);
   await expect(playerButton(page, 'Carla')).toBeDisabled();
   await playerButton(page, 'Anna').click();
   page.once('dialog', (dialog) => dialog.dismiss());
-  await page.getByRole('button', { name: 'Neue Partie', exact: true }).click();
+  await menuAction(page, 'Neue Partie');
   await expect(page.locator('.completion')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Neue Partie', exact: true }).click();
-  await expect(page.getByLabel('Name an Position 1', { exact: true })).toHaveValue('Anna');
+  await menuAction(page, 'Neue Partie');
+  await expect(page.getByLabel('Name an Position 1', { exact: true })).toHaveValue(names[0]!);
   expect(errors).toEqual([]);
 });
 
-test('a dropped beef participant gets final past scores immediately and undo restores uncertainty', async ({ page }) => {
-  await start(page, 2);
-  for (let index = 0; index < 4; index += 1) await bid(page, 0);
+test('dropping a Beef participant settles past scores immediately and undo restores uncertainty', async ({ page }) => {
+  await start(page);
+  await zeroBids(page);
   await tie(page, ['Anna', 'Beat', 'Carla']);
   await tie(page, ['Anna', 'Beat', 'Carla']);
-  const rows = page.locator('.score-table-grid tbody tr');
-  const footerCells = page.locator('.score-table-grid tfoot td');
-  await expect(rows.nth(0).locator('td').nth(2)).toContainText('vorläufig');
-  await expect(footerCells.nth(3).locator('.score-table-total')).toHaveText('7');
-  await expect(footerCells.nth(3)).not.toContainText('vorläufig');
-  for (let index = 0; index < 3; index += 1) await bid(page, 0);
-  await tie(page, ['Anna', 'Beat']);
-  await expect(rows.nth(0).locator('td').nth(2).locator('.score-table-total')).toHaveText('7');
-  await expect(rows.nth(1).locator('td').nth(2).locator('.score-table-total')).toHaveText('14');
-  await expect(rows.nth(0).locator('td').nth(2)).not.toContainText('vorläufig');
-  await expect(rows.nth(1).locator('td').nth(2)).not.toContainText('vorläufig');
-  await expect(footerCells.nth(2).locator('.score-table-total')).toHaveText('14');
-  await expect(footerCells.nth(2)).not.toContainText('vorläufig');
-  await expect(footerCells.nth(0)).toContainText('vorläufig');
-  await page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }).click();
-  await expect(rows.nth(0).locator('td').nth(2)).toContainText('vorläufig');
-  await expect(footerCells.nth(2).locator('.score-table-total')).toHaveText('0');
-  await expect(footerCells.nth(2)).toContainText('vorläufig');
-  await expect(footerCells.nth(3).locator('.score-table-total')).toHaveText('7');
+  await expectProvisional(scoreCell(page, 0, 2));
+  await round(page, 0).getByRole('rowheader').getByRole('button').click();
+  await expect(detailValue(page, 'David', 'Gesamt nach dieser Runde')).toHaveText('7');
+  await page.getByRole('dialog').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await zeroBids(page, 3);
+  await tie(page);
+  await expect(scoreCell(page, 0, 2).locator('.score-table-total')).toHaveText('7');
+  await expect(scoreCell(page, 1, 2).locator('.score-table-total')).toHaveText('14');
+  await expectProvisional(scoreCell(page, 0, 2), false);
+  await expectProvisional(scoreCell(page, 1, 2), false);
+  await round(page, 1).getByRole('rowheader').getByRole('button').click();
+  await expect(detailValue(page, 'Carla', 'Gesamt nach dieser Runde')).toHaveText('14');
+  await expect(detailValue(page, 'Carla', 'Rundenpunkte')).not.toHaveText('Offen');
+  await expect(detailValue(page, 'Anna', 'Rundenpunkte')).toHaveText('Offen');
+  await page.getByRole('dialog').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await undo(page);
+  await expectProvisional(scoreCell(page, 0, 2));
+  await round(page, 0).getByRole('rowheader').getByRole('button').click();
+  await expect(detailValue(page, 'Carla', 'Gesamt nach dieser Runde')).toHaveText('0 · vorläufig');
+  await expect(detailValue(page, 'Carla', 'Rundenpunkte')).toHaveText('Offen');
+  await expect(detailValue(page, 'David', 'Gesamt nach dieser Runde')).toHaveText('7');
 });

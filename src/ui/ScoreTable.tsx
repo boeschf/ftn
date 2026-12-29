@@ -1,42 +1,48 @@
-import { useEffect, useId, useRef } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef } from 'react';
 import { projectTable } from '../game/engine';
 import type { GameState } from '../game/types';
+import type { TableInteraction } from './phoneInteraction';
+import { OutcomeCellButton } from './OutcomeCellButton';
 import type { TableFeedback } from './tableFeedback';
 import './ScoreTable.css';
 
-export function ScoreTable({ state, feedback }: { state: GameState; feedback: TableFeedback }) {
+interface Props {
+  state: GameState;
+  feedback: TableFeedback;
+  view: 'play' | 'history';
+  interaction: TableInteraction;
+}
+
+export function ScoreTable({ state, feedback, view, interaction }: Props) {
   const descriptionId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLTableSectionElement>(null);
-  const activeRowRef = useRef<HTMLTableRowElement>(null);
-  const rows = projectTable(state);
+  const spacerRef = useRef<HTMLTableCellElement>(null);
+  const rows = projectTable(state).filter((row) => view === 'history' || row.spec.index <= state.roundIndex);
+  const currentRound = state.rounds[state.roundIndex]!;
+  const outcomePhase = state.phase === 'playing' || state.phase === 'final-draw';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = scrollRef.current;
-    const row = activeRowRef.current;
-    if (!container || !row) return;
-
-    const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 0;
-    const rowBounds = row.getBoundingClientRect();
-    const containerBounds = container.getBoundingClientRect();
-    const rowTop = rowBounds.top - containerBounds.top - container.clientTop + container.scrollTop;
-    const rowBottom = rowTop + rowBounds.height;
-    const visibleTop = container.scrollTop + headerHeight + 8;
-    const visibleBottom = container.scrollTop + container.clientHeight - 8;
-
-    if (rowTop < visibleTop || rowBounds.height > visibleBottom - visibleTop) {
-      container.scrollTop = Math.max(0, rowTop - headerHeight - 8);
-    } else if (rowBottom > visibleBottom) {
-      container.scrollTop = rowBottom - container.clientHeight + 8;
-    }
-  }, [state.roundIndex, state.phase]);
+    const header = headerRef.current;
+    const spacer = spacerRef.current;
+    if (!container || !header || !spacer) return;
+    const sizeSpacer = () => {
+      const rowHeight = Array.from(container.querySelectorAll<HTMLTableRowElement>('.score-table-row'))
+        .reduce((height, row) => height + row.offsetHeight, 0);
+      spacer.style.height = `${Math.max(0, container.clientHeight - header.offsetHeight - rowHeight)}px`;
+    };
+    sizeSpacer();
+    const observer = new ResizeObserver(sizeSpacer);
+    observer.observe(container);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [view, rows.length]);
 
   return (
-    <div className="score-table">
+    <div className={`score-table score-table-${view}`}>
       <p className="score-table-help" id={descriptionId}>
-        Die Spielerspalten bleiben in Sitzreihenfolge. Die Tabelle lässt sich waagrecht und
-        senkrecht scrollen, mit Tastaturfokus auch per Pfeiltasten. Feststehende Spielerwerte
-        werden sofort abgerechnet; nur betroffene Beef-Teilnehmer bleiben offen.
+        Punkte · Ansage / Stiche · ? offen · ↦ Beginn
       </p>
       <div
         className="score-table-scroll"
@@ -48,11 +54,13 @@ export function ScoreTable({ state, feedback }: { state: GameState; feedback: Ta
       >
         <table
           className="score-table-grid"
-          style={{ width: `${11.5 + state.setup.players.length * 11}rem` }}
+          style={{ minWidth: `${52 + state.setup.players.length * 52}px` }}
         >
           <caption className="score-table-caption">
-            Punktestand nach jeder Runde. Gesamt = kumulierte Punkte.
-            Leere Spielerzellen gehören zu noch nicht begonnenen Runden.
+            Punktestand in fester Sitzreihenfolge. Jede Zelle zeigt die kumulierten Punkte
+            und darunter Ansage / gewonnene Stiche. Ein Fragezeichen am Punktestand bedeutet
+            vorläufig; nur betroffene Spielerwerte bleiben offen. Details über Namen, Runde
+            oder frühere Zellen öffnen.
           </caption>
           <colgroup>
             <col className="score-table-round-column" />
@@ -60,114 +68,130 @@ export function ScoreTable({ state, feedback }: { state: GameState; feedback: Ta
           </colgroup>
           <thead ref={headerRef}>
             <tr>
-              <th className="score-table-corner" scope="col">Runde / Karten</th>
+              <th className="score-table-corner" scope="col">
+                <span>Runde</span>
+                <span className="score-table-seat">Karten</span>
+              </th>
               {state.setup.players.map((player, index) => (
                 <th className="score-table-player" key={player.id} scope="col">
-                  <span className="score-table-seat">Platz {index + 1}</span>
-                  {player.name}
+                  <button
+                    type="button"
+                    className="score-table-header-button"
+                    aria-label={`${player.name} · Platz ${index + 1}${view === 'play' && player.id === currentRound.spec.starterId ? ' · beginnt die Runde' : ''} · Spielerdetails`}
+                    title={`${player.name} · Platz ${index + 1}`}
+                    onClick={() => interaction.onDetails(currentRound.spec.id, player.id)}
+                  >
+                    <span className="score-table-player-name">{player.name}</span>
+                    <span className="score-table-seat">{view === 'play' && player.id === currentRound.spec.starterId ? '↦ ' : ''}Platz {index + 1}</span>
+                  </button>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => {
-              const active = state.phase !== 'complete' && index === state.roundIndex;
-              const starterIndex = state.setup.players.findIndex((player) => player.id === row.spec.starterId);
-              const starter = state.setup.players[starterIndex]!;
+            {rows.map((row) => {
+              const current = row.spec.index === state.roundIndex;
+              const active = current && state.phase !== 'complete';
+              const outcomes = active && outcomePhase && view === 'play';
               const unresolved = (state.beef?.pending[row.spec.id] ?? 0) > 0;
-              const status = row.status === 'future'
-                ? 'Noch nicht begonnen'
-                : row.status === 'pending'
-                  ? 'Offen · Beef'
-                  : row.status === 'final'
-                    ? 'Abgerechnet'
-                    : unresolved
-                      ? 'Offen · Beef'
-                      : 'Offen';
-
               return (
-                <tr
-                  className={`score-table-row${active ? ' score-table-row-active' : ''}`}
-                  key={row.spec.id}
-                  ref={active ? activeRowRef : null}
-                >
-                  <th className="score-table-round" scope="row">
-                    <span className="score-table-round-title">Runde {row.spec.index + 1}</span>
-                    <span>{row.spec.cards} {row.spec.cards === 1 ? 'Karte' : 'Karten'} pro Person</span>
-                    <span className="score-table-starter">Start: Platz {starterIndex + 1} · {starter.name}</span>
-                    {active && <span className="score-table-active-label">Aktuelle Runde</span>}
-                    <span className="score-table-status">{status}</span>
-                  </th>
-                  {row.cells.map((cell) => {
-                    const visible = row.status !== 'future';
-                    const selected = visible && feedback.selected.some((target) =>
-                      target.roundId === row.spec.id && target.playerId === cell.playerId);
-                    const recorded = visible && feedback.recorded.some((target) =>
-                      target.roundId === row.spec.id && target.playerId === cell.playerId);
-
-                    return (
-                      <td
-                        className={`score-table-cell${selected ? ' score-table-cell-selected' : ''}`}
-                        data-selected={selected || undefined}
-                        key={cell.playerId}
+                <Fragment key={row.spec.id}>
+                  {view === 'play' && current && (
+                    <tr className="score-table-spacer" aria-hidden="true">
+                      <td ref={spacerRef} colSpan={state.setup.players.length + 1} />
+                    </tr>
+                  )}
+                  <tr
+                    className={`score-table-row${active ? ' score-table-row-active' : ''}${current && view === 'play' ? ' score-table-row-pinned' : ''}${outcomes ? ' player-choices' : ''}`}
+                    data-round-index={row.spec.index}
+                    aria-current={active ? 'step' : undefined}
+                  >
+                    <th className="score-table-round" scope="row">
+                      <button
+                        type="button"
+                        className="score-table-round-button"
+                        aria-label={`Runde ${row.spec.index + 1} · ${row.spec.cards} Karten · Details`}
+                        onClick={() => interaction.onDetails(row.spec.id)}
                       >
-                        {visible && (
-                          <>
-                            {selected && <span className="score-table-feedback-label">Ausgewählt</span>}
-                            {recorded && (
-                              <span
-                                className="score-table-flash"
-                                key={feedback.revision}
-                                aria-hidden="true"
-                              />
-                            )}
-                            {recorded && <span className="score-table-feedback-label">Gerade aktualisiert</span>}
-                            <span className="score-table-total-label">Gesamt</span>
-                            <strong className="score-table-total">{cell.cumulative}</strong>
-                            {cell.provisional && <span className="score-table-provisional">vorläufig</span>}
-                            <dl className="score-table-details">
-                              <div><dt>Angesagt</dt><dd>{cell.bid ?? 'Offen'}</dd></div>
-                              <div>
-                                <dt>Erreicht</dt>
-                                <dd>
-                                  {cell.won}
-                                  {unresolved && cell.points === null && state.beef?.eligibleIds.includes(cell.playerId)
-                                    ? ' vorläufig' : row.status === 'active' ? ' bisher' : ''}
-                                </dd>
-                              </div>
-                              <div>
-                                <dt>Rundenpunkte</dt>
-                                <dd>{cell.points ?? (unresolved ? 'Offen · Beef' : 'Offen')}</dd>
-                              </div>
-                            </dl>
-                          </>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
+                        <strong>R{row.spec.index + 1}</strong>
+                        <span>{row.spec.cards} K.</span>
+                        <small>{active ? 'Jetzt' : unresolved ? 'Beef' : row.status === 'future' ? 'später' : ''}</small>
+                      </button>
+                    </th>
+                    {row.cells.map((cell, index) => {
+                      const player = state.setup.players[index]!;
+                      const visible = row.status !== 'future';
+                      const selected = visible && feedback.selected.some((target) =>
+                        target.roundId === row.spec.id && target.playerId === cell.playerId);
+                      const recorded = visible && feedback.recorded.some((target) =>
+                        target.roundId === row.spec.id && target.playerId === cell.playerId);
+                      const eligible = state.eligibleIds.includes(cell.playerId);
+                      const bidder = view === 'play' && active && state.phase === 'announcing' && state.nextBidderId === cell.playerId;
+                      const draft = view === 'play' && active && state.phase === 'announcing'
+                        && state.nextBidderId === cell.playerId && interaction.draftBid !== null;
+                      const bid = draft ? interaction.draftBid : cell.bid;
+                      const name = `${player.name} · Platz ${index + 1}`;
+                      const cellLabel = visible
+                        ? `Gesamt ${cell.cumulative}${cell.provisional ? ' vorläufig' : ''} · Ansage ${bid ?? 'offen'}${draft ? ' Entwurf' : ''} · Stiche ${cell.won ?? 'offen'}`
+                        : 'noch nicht begonnen';
+                      const outcomeLabel = interaction.beefMode
+                        ? `Beef ${selected ? 'abwählen' : 'auswählen'}`
+                        : state.phase === 'final-draw' ? 'Entscheidungsziehen gewinnen' : 'Stich gewinnen';
+                      const content = visible ? (
+                        <>
+                          <strong
+                            className="score-table-total"
+                            aria-label={`Gesamt ${cell.cumulative}${cell.provisional ? ', vorläufig' : ''}`}
+                          >
+                            {cell.cumulative}
+                            {cell.provisional && <span className="score-table-provisional" aria-hidden="true">?</span>}
+                          </strong>
+                          <span className={`score-table-pair${draft ? ' score-table-pair-draft' : ''}`}>
+                            <span aria-label={`Ansage ${bid ?? 'offen'}`}>{bid ?? '?'}</span>
+                            <span aria-hidden="true"> / </span>
+                            <span aria-label={`Stiche ${cell.won ?? 'offen'}`}>{cell.won ?? '?'}</span>
+                          </span>
+                          {draft && <small className="score-table-draft">Entwurf</small>}
+                        </>
+                      ) : null;
+
+                      return (
+                        <td
+                          className={`score-table-cell${bidder ? ' score-table-cell-bidder' : ''}${selected ? ' score-table-cell-selected' : ''}`}
+                          data-selected={selected || undefined}
+                          key={cell.playerId}
+                        >
+                          {visible && (outcomes ? (
+                            <OutcomeCellButton
+                              className="score-table-cell-button score-table-outcome-button"
+                              disabled={!eligible}
+                              revision={feedback.revision}
+                              aria-label={`${name} · ${outcomeLabel}${!eligible ? ' · nicht im Beef' : ''} · ${cellLabel}`}
+                              aria-pressed={interaction.beefMode ? selected : undefined}
+                              onTap={() => interaction.onPlayerTap(cell.playerId)}
+                              onHold={() => interaction.onPlayerHold(cell.playerId)}
+                            >{content}</OutcomeCellButton>
+                          ) : (
+                            <button
+                              type="button"
+                              className="score-table-cell-button"
+                              aria-label={`Runde ${row.spec.index + 1} · ${name} · ${cellLabel} · Details`}
+                              onClick={() => interaction.onDetails(row.spec.id, cell.playerId)}
+                            >{content}</button>
+                          ))}
+                          {selected && <span className="score-table-feedback-label">Ausgewählt</span>}
+                          {recorded && (
+                            <span className="score-table-flash" key={feedback.revision} aria-hidden="true" />
+                          )}
+                          {recorded && <span className="score-table-feedback-label">Gerade aktualisiert</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                </Fragment>
               );
             })}
           </tbody>
-          <tfoot>
-            <tr>
-              <th className="score-table-round" scope="row">
-                {state.phase === 'complete' ? 'Endstand' : 'Gesamtstand'}
-                <span className="score-table-status">{state.phase === 'complete' ? 'Alle Runden abgerechnet' : 'Abgerechnete Spielerwerte'}</span>
-              </th>
-              {state.setup.players.map((player) => {
-                const pending = state.rounds.some((round) =>
-                  round.turnsPlayed === round.spec.cards && round.scores[player.id] === null);
-                return (
-                  <td className="score-table-cell" key={player.id}>
-                    <span className="score-table-total-label">Gesamtpunkte</span>
-                    <strong className="score-table-total">{state.totals[player.id]}</strong>
-                    {pending && <span className="score-table-provisional">vorläufig · Beef</span>}
-                  </td>
-                );
-              })}
-            </tr>
-          </tfoot>
         </table>
       </div>
     </div>

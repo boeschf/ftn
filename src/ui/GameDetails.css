@@ -1,0 +1,40 @@
+.game-details {
+  width: min(40rem, calc(100% - 1rem));
+  max-height: calc(100dvh - 1rem);
+  margin: auto auto max(.5rem, env(safe-area-inset-bottom));
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 4rem rgb(17 39 54 / 25%);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.game-details::backdrop { background: rgb(9 29 43 / 42%); }
+.game-details-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.game-details-header h2 { margin: 0; font-size: 1.15rem; }
+.game-details-header button { flex: none; }
+.game-details-body { padding: 1rem; }
+.game-details-body section + section { margin-top: 1.25rem; }
+.game-details-body h3 { margin: .75rem 0 .5rem; }
+.game-details-body p { margin: 0 0 .85rem; }
+.game-details-body li { overflow-wrap: anywhere; }
+.round-player-details { margin: 1rem 0; padding-left: 1.5rem; }
+.round-player-details > li { margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.round-player-details dl { display: grid; gap: .35rem; margin: 0; }
+.round-player-details dl > div { display: flex; justify-content: space-between; gap: 1rem; }
+.round-player-details dt { color: var(--muted); }
+.round-player-details dd { margin: 0; font-weight: 650; }
+.detail-notice, .storage-warning { padding: .75rem; border-left: 3px solid var(--amber-strong); background: var(--amber-soft); }

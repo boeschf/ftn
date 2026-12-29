@@ -1,29 +1,34 @@
-import { useEffect, useMemo, useState } from 'react';
-import { applyAction, createGame, replayGame, undoGame } from './game/engine';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { applyAction, createGame, getLegalBids, replayGame, undoGame } from './game/engine';
 import { GameRuleError } from './game/errors';
 import type { GameAction, GameRecord, GameSetup, GameState } from './game/types';
 import { ActionControls, ActionFeedback } from './ui/ActionControls';
+import { GameDetails } from './ui/GameDetails';
+import type { DetailSelection } from './ui/GameDetails';
+import type { EntryDraft, TableInteraction } from './ui/phoneInteraction';
 import { ScoreTable } from './ui/ScoreTable';
 import { SetupForm } from './ui/SetupForm';
 import { feedbackCells } from './ui/tableFeedback';
 import type { TableFeedback } from './ui/tableFeedback';
 
+const emptyDraft: EntryDraft = { bid: null, beefMode: false, selectedIds: [] };
+
+function playerLabel(state: GameState, id: string): string {
+  const index = state.setup.players.findIndex((player) => player.id === id);
+  return `${state.setup.players[index]!.name} · Platz ${index + 1}`;
+}
+
 function actionFeedback(state: GameState, action: GameAction): string {
   const round = state.rounds[state.roundIndex]!;
-  const playerLabel = (id: string) => {
-    const index = state.setup.players.findIndex((player) => player.id === id);
-    return `${state.setup.players[index]!.name} · Platz ${index + 1}`;
-  };
   const context = `Runde ${round.spec.index + 1}`;
   if (action.type === 'bid') {
-    return `${context} · Ansage erfasst: ${playerLabel(action.playerId)}: ${action.value} ${action.value === 1 ? 'Stich' : 'Stiche'}.`;
+    return `${context} · Ansage erfasst: ${playerLabel(state, action.playerId)}: ${action.value} ${action.value === 1 ? 'Stich' : 'Stiche'}.`;
   }
   const result = action.playerIds.length === 1 ? 'Gewinner erfasst' : 'Beef erfasst';
-  const players = action.playerIds.map(playerLabel).join(', ');
-  if (action.type === 'draw') {
-    return `${context} · Entscheidungsziehen · ${result}: ${players}.${action.playerIds.length === 1 ? ' Beef aufgelöst.' : ''}`;
-  }
-  return `${context} · Stich ${round.turnsPlayed + 1} · ${result}: ${players}.`;
+  const players = action.playerIds.map((id) => playerLabel(state, id)).join(', ');
+  return action.type === 'draw'
+    ? `${context} · Entscheidungsziehen · ${result}: ${players}.${action.playerIds.length === 1 ? ' Beef aufgelöst.' : ''}`
+    : `${context} · Stich ${round.turnsPlayed + 1} · ${result}: ${players}.`;
 }
 
 export default function App() {
@@ -32,12 +37,15 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [lastActionFeedback, setLastActionFeedback] = useState<string | null>(null);
-  const [previewIds, setPreviewIds] = useState<readonly string[]>([]);
+  const [draft, setDraft] = useState<EntryDraft>(emptyDraft);
+  const [view, setView] = useState<'play' | 'history'>('play');
+  const [selection, setSelection] = useState<DetailSelection | null>(null);
   const [transition, setTransition] = useState<{
     before: GameState;
     action: GameAction;
     undo: boolean;
   } | null>(null);
+  const menuRef = useRef<HTMLDetailsElement>(null);
   const state = useMemo(() => game ? replayGame(game) : null, [game]);
   const recordedCells = useMemo(() => {
     if (!state || !transition) return [];
@@ -45,14 +53,18 @@ export default function App() {
       ? feedbackCells(state, transition.before, transition.action)
       : feedbackCells(transition.before, state, transition.action);
   }, [state, transition]);
+  const selectedIds = state?.phase === 'announcing'
+    ? draft.bid === null || !state.nextBidderId ? [] : [state.nextBidderId]
+    : draft.beefMode ? draft.selectedIds : [];
   const tableFeedback: TableFeedback = {
     revision,
-    selected: state ? previewIds.map((playerId) => ({
-      roundId: state.rounds[state.roundIndex]!.spec.id,
-      playerId,
+    selected: state && view === 'play' ? selectedIds.map((playerId) => ({
+      roundId: state.rounds[state.roundIndex]!.spec.id, playerId,
     })) : [],
     recorded: recordedCells,
   };
+  const canEnterOutcome = view === 'play' && state !== null
+    && (state.phase === 'playing' || state.phase === 'final-draw');
 
   useEffect(() => {
     if (!game || game.actions.length === 0) return;
@@ -64,19 +76,45 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', warnOnReload);
   }, [game]);
 
+  function closeMenu() {
+    if (menuRef.current) menuRef.current.open = false;
+  }
+
+  function changeView(next: 'play' | 'history') {
+    setView(next);
+    setDraft(emptyDraft);
+    closeMenu();
+  }
+
+  function openDetails(roundId: string, playerId?: string) {
+    setSelection({ kind: 'round', roundId, ...(playerId ? { playerId } : {}) });
+    closeMenu();
+  }
+
   function recordAction(action: GameAction) {
     if (!game || !state) return;
     try {
       setGame(applyAction(game, action));
       setTransition({ before: state, action, undo: false });
-      setPreviewIds([]);
+      setDraft(emptyDraft);
       setLastActionFeedback(actionFeedback(state, action));
       setRevision((value) => value + 1);
       setError(null);
     } catch (error) {
       if (!(error instanceof GameRuleError)) throw error;
-      setError('Diese Eingabe ist in der aktuellen Spielsituation nicht erlaubt. Bitte die Auswahl prüfen.');
+      setError('Diese Eingabe ist gerade nicht erlaubt. Bitte die Auswahl prüfen.');
     }
+  }
+
+  function undo() {
+    if (!game || !state || game.actions.length === 0) return;
+    setTransition({ before: state, action: game.actions.at(-1)!, undo: true });
+    setGame(undoGame(game));
+    setDraft(emptyDraft);
+    setSelection(null);
+    setRevision((value) => value + 1);
+    setError(null);
+    setLastActionFeedback('Letzte Eingabe zurückgenommen.');
   }
 
   function newGame() {
@@ -85,81 +123,124 @@ export default function App() {
     setGame(null);
     setError(null);
     setLastActionFeedback(null);
-    setPreviewIds([]);
+    setDraft(emptyDraft);
     setTransition(null);
+    setSelection(null);
+    setView('play');
   }
 
-  const round = state?.rounds[state.roundIndex];
-  const bidder = state?.setup.players.find((player) => player.id === state.nextBidderId);
-  const announcement = !state ? 'Neue Partie einrichten.'
-    : state.phase === 'complete' ? 'Partie abgeschlossen. Alle Punkte stehen fest.'
-      : state.phase === 'announcing' ? `Runde ${state.roundIndex + 1}. ${bidder!.name} sagt an.`
-        : state.phase === 'final-draw' ? 'Spielende: Entscheidungsziehen für den offenen Beef.'
-          : `Runde ${state.roundIndex + 1}. Stich ${round!.turnsPlayed + 1} von ${round!.spec.cards}.`;
-  const highest = state ? Math.max(...Object.values(state.totals)) : 0;
-  const winners = state?.setup.players.filter((player) => state.totals[player.id] === highest) ?? [];
+  function playerTap(id: string) {
+    if (!canEnterOutcome || !state || !state.eligibleIds.includes(id)) return;
+    if (draft.beefMode) {
+      setDraft({ bid: null, beefMode: true, selectedIds: draft.selectedIds.includes(id)
+        ? draft.selectedIds.filter((playerId) => playerId !== id) : [...draft.selectedIds, id] });
+    } else {
+      recordAction({ type: state.phase === 'final-draw' ? 'draw' : 'turn', playerIds: [id] });
+    }
+  }
 
-  return (
-    <main>
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">Schweizer Karten · 36 Karten</p>
-          <h1>FTN <span>Punkte zählen.</span></h1>
-        </div>
-        {game && (
-          <nav className="game-toolbar" aria-label="Partie verwalten">
-            <button type="button" disabled={game.actions.length === 0} onClick={() => {
-              if (!state || game.actions.length === 0) return;
-              setTransition({ before: state, action: game.actions.at(-1)!, undo: true });
-              setPreviewIds([]);
-              setGame(undoGame(game));
-              setRevision((value) => value + 1);
-              setError(null);
-              setLastActionFeedback('Letzte Eingabe zurückgenommen.');
-            }}>Letzte Eingabe zurücknehmen</button>
-            <button type="button" onClick={newGame}>Neue Partie</button>
-          </nav>
-        )}
-      </header>
-      <p className="storage-notice">Noch ohne Speicherung: Die Partie bleibt nur in diesem Tab. Beim Neuladen gehen Eingaben verloren.</p>
-      <p className="phase-status" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
-      {error && <p className="error" role="alert">{error}</p>}
-      {!state ? (
+  function playerHold(id: string) {
+    if (!canEnterOutcome || !state || !state.eligibleIds.includes(id)) return;
+    setDraft({ bid: null, beefMode: true, selectedIds: draft.beefMode
+      ? draft.selectedIds.includes(id) ? draft.selectedIds : [...draft.selectedIds, id] : [id] });
+  }
+
+  if (!state || !game) {
+    return (
+      <main className="app-setup">
+        <header className="setup-header"><h1>FTN <span>Punkte zählen.</span></h1></header>
+        <p className="storage-warning">Noch ohne Speicherung: Die Partie bleibt nur in diesem Tab. Beim Neuladen gehen Eingaben verloren.</p>
         <SetupForm {...(previousSetup ? { initialSetup: previousSetup } : {})} onStart={(setup) => {
           setGame(createGame(setup));
           setRevision((value) => value + 1);
           setError(null);
           setLastActionFeedback(null);
-          setPreviewIds([]);
+          setDraft(emptyDraft);
           setTransition(null);
+          setSelection(null);
+          setView('play');
         }} />
+      </main>
+    );
+  }
+
+  const round = state.rounds[state.roundIndex]!;
+  const highest = Math.max(...Object.values(state.totals));
+  const winners = state.setup.players.filter((player) => state.totals[player.id] === highest);
+  const phaseText = state.phase === 'complete' ? 'Alle Punkte stehen fest.'
+    : state.phase === 'announcing' ? `${playerLabel(state, state.nextBidderId!)} sagt an`
+      : state.phase === 'final-draw' ? 'Entscheidungsziehen · kein zusätzlicher Stich'
+        : `Stich ${round.turnsPlayed + 1} von ${round.spec.cards} · Gewinner antippen`;
+  const interaction: TableInteraction = {
+    beefMode: draft.beefMode, draftBid: draft.bid,
+    onPlayerTap: playerTap, onPlayerHold: playerHold, onDetails: openDetails,
+  };
+  const pendingCount = Object.values(state.beef?.pending ?? {}).reduce((sum, count) => sum + count, 0);
+
+  return (
+    <main className="app-game" data-phase={state.phase}>
+      <header className="play-header">
+        <div className="play-context">
+          <h1>{view === 'history' ? 'Gesamte Tabelle' : state.phase === 'complete' ? 'FTN · Endstand' : `Runde ${state.roundIndex + 1}`}
+            <span> · {round.spec.cards} {round.spec.cards === 1 ? 'Karte' : 'Karten'}</span>
+          </h1>
+          <p className="phase-status" role="status" aria-live="polite" title={phaseText}>{phaseText}</p>
+          <span className="storage-inline">Nur in diesem Tab · nicht gespeichert</span>
+        </div>
+        <details className="game-menu" ref={menuRef}>
+          <summary>Menü</summary>
+          <nav aria-label="Partieoptionen">
+            <button type="button" onClick={() => changeView(view === 'play' ? 'history' : 'play')}>
+              {view === 'play' ? 'Gesamte Tabelle / Spielplan' : 'Zur Partie'}
+            </button>
+            <button type="button" onClick={() => openDetails(round.spec.id)}>Rundendetails</button>
+            <button type="button" onClick={() => { setSelection({ kind: 'help' }); closeMenu(); }}>Hilfe & Regeln</button>
+            <button type="button" onClick={newGame}>Neue Partie</button>
+          </nav>
+        </details>
+        {state.beef && (
+          <button type="button" className="beef-banner" onClick={() => openDetails(round.spec.id)}
+            title={state.beef.eligibleIds.map((id) => playerLabel(state, id)).join(', ')}>
+            Beef · {pendingCount} {pendingCount === 1 ? 'Stich offen' : 'Stiche offen'} · {state.beef.eligibleIds.map((id) => state.setup.players.find((player) => player.id === id)!.name).join(', ')}
+          </button>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+      </header>
+      <div className="game-main">
+        {state.phase === 'complete' && (
+          <section className="completion" aria-labelledby="completion-heading">
+            <h2 id="completion-heading">{winners.length === 1 ? 'Gewonnen!' : 'Gemeinsamer Sieg!'}</h2>
+            <ul>{winners.map((player) => <li key={player.id}><strong>{player.name}</strong> · Platz {state.setup.players.indexOf(player) + 1} · {highest} Punkte</li>)}</ul>
+            <ActionFeedback message={lastActionFeedback} />
+          </section>
+        )}
+        <ScoreTable state={state} feedback={tableFeedback} view={view} interaction={interaction} />
+      </div>
+      {view === 'play' && state.phase !== 'complete' ? (
+        <ActionControls state={state} draft={draft} feedback={lastActionFeedback}
+          canUndo={game.actions.length > 0} onUndo={undo}
+          onBidSelect={(value) => {
+            if (state.phase === 'announcing' && getLegalBids(state).includes(value)) {
+              setDraft({ bid: value, beefMode: false, selectedIds: [] });
+            }
+          }}
+          onBidConfirm={() => {
+            if (draft.bid !== null && state.nextBidderId) recordAction({ type: 'bid', playerId: state.nextBidderId, value: draft.bid });
+          }}
+          onBeefStart={() => { if (canEnterOutcome) setDraft({ bid: null, beefMode: true, selectedIds: [] }); }}
+          onBeefCancel={() => setDraft(emptyDraft)}
+          onBeefConfirm={() => {
+            if (canEnterOutcome && draft.beefMode && draft.selectedIds.length >= 2) {
+              recordAction({ type: state.phase === 'final-draw' ? 'draw' : 'turn', playerIds: draft.selectedIds });
+            }
+          }} />
       ) : (
-        <>
-          {state.phase === 'complete' && (
-            <section className="completion" aria-labelledby="completion-heading">
-              <p className="eyebrow">Endstand</p>
-              <h2 id="completion-heading">{winners.length === 1 ? 'Gewonnen!' : 'Gemeinsamer Sieg!'}</h2>
-              <ActionFeedback message={lastActionFeedback} />
-              <ul>{winners.map((player) => (
-                <li key={player.id}><strong>{player.name}</strong> · Platz {state.setup.players.indexOf(player) + 1} · {highest} Punkte</li>
-              ))}</ul>
-              <p>Die vollständige Abrechnung steht in der Tabelle. Mit „Zurücknehmen“ lässt sich auch die letzte Entscheidung korrigieren.</p>
-            </section>
-          )}
-          <div className={`game-layout${state.phase === 'complete' ? ' game-layout-complete' : ''}`}>
-            <ScoreTable state={state} feedback={tableFeedback} />
-            {state.phase !== 'complete' && game && (
-              <ActionControls state={state} revision={revision} onAction={recordAction}
-                feedback={lastActionFeedback} onPreview={setPreviewIds} />
-            )}
-          </div>
-        </>
+        <footer className="return-dock">
+          <button type="button" onClick={view === 'history' ? () => changeView('play') : newGame}>{view === 'history' ? 'Zur Partie' : 'Neue Partie einrichten'}</button>
+          <button type="button" disabled={game.actions.length === 0} onClick={undo}>Letzte Eingabe zurücknehmen</button>
+        </footer>
       )}
-      <details className="rules-reference">
-        <summary>Punkte und Beef kurz erklärt</summary>
-        <p>Genau 0 angesagt und erreicht: 7 Punkte. Sonst bei genauer Ansage: erreichte Stiche zum Quadrat plus 10. Bei Abweichung: −5 Punkte je Stich daneben.</p>
-        <p>Gleich hohe Karten erzeugen Beef. Nur die verbliebenen Teilnehmer können die offenen Stiche gewinnen. Jeder Stich bleibt seiner ursprünglichen Runde zugeordnet. Entscheidungsziehen am Spielende erzeugt keinen neuen Stich.</p>
-      </details>
+      <GameDetails state={state} selection={selection} onClose={() => setSelection(null)} />
     </main>
   );
 }

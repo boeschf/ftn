@@ -1,9 +1,9 @@
 .setup-form {
   padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid #cbd5c6;
+  border: 1px solid var(--line);
   border-radius: 1rem;
-  background: #fffef9;
-  color: #1f3029;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .setup-form h2,
@@ -43,7 +43,7 @@
 .setup-form select,
 .setup-form button {
   min-height: 44px;
-  border: 1px solid #869882;
+  border: 1px solid var(--line);
   border-radius: 0.45rem;
   font: inherit;
 }
@@ -53,43 +53,43 @@
   width: 100%;
   min-width: 0;
   padding: 0.55rem 0.65rem;
-  color: #1f3029;
-  background: #fff;
+  color: var(--text);
+  background: var(--surface);
 }
 
 .setup-form input[aria-invalid='true'] {
-  border: 2px solid #993c2d;
+  border: 2px solid var(--error);
 }
 
 .setup-form button {
   min-width: 44px;
   padding: 0.5rem 0.75rem;
-  color: #244a35;
-  background: #edf2e6;
+  color: var(--primary-strong);
+  background: var(--primary-soft);
   cursor: pointer;
   touch-action: manipulation;
 }
 
 .setup-form button:hover:not(:disabled) {
-  border-color: #294f37;
-  background: #e0ead7;
+  border-color: var(--primary);
+  background: var(--primary-soft);
 }
 
 .setup-form button:disabled {
-  color: #737d70;
-  border-color: #ced5c9;
-  background: #f2f3ed;
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--bg);
   cursor: not-allowed;
 }
 
 .setup-form :is(input, select, button, [tabindex]):focus-visible {
-  outline: 3px solid #396347;
+  outline: 3px solid var(--primary);
   outline-offset: 3px;
 }
 
 .setup-form__help {
   margin: 0;
-  color: #51604e;
+  color: var(--muted);
   font-size: 0.9rem;
 }
 
@@ -120,7 +120,7 @@
   align-items: start;
   gap: 0.75rem;
   padding-bottom: 0.9rem;
-  border-bottom: 1px solid #e0e5da;
+  border-bottom: 1px solid var(--line);
 }
 
 .setup-form__move-controls {
@@ -138,16 +138,16 @@
 .setup-form__notice {
   min-height: 1.6em;
   margin: 0.75rem 0;
-  color: #36553e;
+  color: var(--primary-strong);
   font-size: 0.9rem;
 }
 
 .setup-form__preview {
   margin-top: 1rem;
   padding: 1rem;
-  border: 1px solid #d2dccc;
+  border: 1px solid var(--line);
   border-radius: 0.7rem;
-  background: #f4f6ee;
+  background: var(--bg);
 }
 
 .setup-form__preview-summary {
@@ -183,46 +183,46 @@
   flex-direction: column;
   gap: 0.1rem;
   padding: 0.65rem;
-  border: 1px solid #d0d9c9;
+  border: 1px solid var(--line);
   border-radius: 0.4rem;
-  background: #fffef9;
+  background: var(--surface);
   overflow-wrap: anywhere;
   font-size: 0.9rem;
 }
 
 .setup-form__round--one-card {
-  border-left: 4px solid #5c7952;
+  border-left: 4px solid var(--primary);
 }
 
 .setup-form__round-number {
-  color: #51604e;
+  color: var(--muted);
   font-size: 0.8rem;
 }
 
 .setup-form__error {
-  color: #922f22;
+  color: var(--error);
   font-size: 0.9rem;
   font-weight: 600;
 }
 
 .setup-form__submit-error {
   padding: 0.75rem;
-  border: 1px solid #b76858;
+  border: 1px solid var(--error);
   border-radius: 0.4rem;
-  background: #fff2ed;
+  background: var(--error-soft);
 }
 
 .setup-form button.setup-form__start {
   margin-top: 1.25rem;
   padding-inline: 1.5rem;
-  border-color: #2e5138;
-  color: #fffef9;
-  background: #2e5138;
+  border-color: var(--primary);
+  color: white;
+  background: var(--primary);
   font-weight: 700;
 }
 
 .setup-form button.setup-form__start:hover {
-  background: #203e2a;
+  background: var(--primary-strong);
 }
 
 @media (max-width: 480px) {
