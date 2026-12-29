@@ -208,8 +208,8 @@ test('final draw receipts survive completion and undo, while a new game clears t
   await expect(playerButton(page, 'Beat')).toBeEnabled();
   await expect(receipt(page)).toContainText('Letzte Eingabe zurückgenommen.');
   await expect(receipt(page)).not.toContainText('Gewinner erfasst');
-  page.once('dialog', (dialog) => dialog.accept());
   await menuAction(page, 'Neue Partie');
+  await page.getByRole('dialog').getByRole('button', { name: 'Partie verwerfen', exact: true }).click();
   await expect(receipt(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Spiel starten', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Letzte Eingabe', exact: true, includeHidden: true })).toBeHidden();

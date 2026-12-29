@@ -5,6 +5,8 @@ import type { GameAction, GameSetup, GameState } from './game/types';
 import { useOfflineStatus } from './pwa/useOfflineStatus';
 import { useGameStorage } from './storage/useGameStorage';
 import { ActionControls, ActionFeedback } from './ui/ActionControls';
+import { ConfirmDialog } from './ui/ConfirmDialog';
+import type { ConfirmationAction } from './ui/ConfirmDialog';
 import { GameDetails } from './ui/GameDetails';
 import type { DetailSelection } from './ui/GameDetails';
 import type { BeefDraft, TableInteraction } from './ui/phoneInteraction';
@@ -44,6 +46,7 @@ export default function App() {
   const [draft, setDraft] = useState<BeefDraft>(emptyDraft);
   const [view, setView] = useState<'play' | 'history'>('play');
   const [selection, setSelection] = useState<DetailSelection | null>(null);
+  const [confirmation, setConfirmation] = useState<ConfirmationAction | null>(null);
   const [transition, setTransition] = useState<{
     before: GameState;
     action: GameAction;
@@ -77,6 +80,13 @@ export default function App() {
     window.addEventListener('beforeunload', warnOnReload);
     return () => window.removeEventListener('beforeunload', warnOnReload);
   }, [storage.hasUnsavedChanges]);
+
+  useEffect(() => {
+    if ((confirmation === 'new-game' && (!storage.canEdit || game === null))
+      || (confirmation === 'reset-storage' && !storage.canResetStorage)) {
+      setConfirmation(null);
+    }
+  }, [confirmation, storage.canEdit, storage.canResetStorage, game]);
 
   function closeMenu() {
     if (menuRef.current) menuRef.current.open = false;
@@ -119,8 +129,16 @@ export default function App() {
     setLastActionFeedback('Letzte Eingabe zurückgenommen.');
   }
 
+  function requestConfirmation(action: ConfirmationAction, trigger: HTMLElement) {
+    if (action === 'new-game' ? !storage.canEdit || game === null : !storage.canResetStorage) return;
+    const opener = menuRef.current?.contains(trigger) ? menuRef.current.querySelector('summary') : trigger;
+    closeMenu();
+    opener?.focus({ preventScroll: true });
+    setConfirmation(action);
+  }
+
   function newGame() {
-    if (!storage.canEdit || !game || !window.confirm('Aktuelle Partie verwerfen und eine neue Partie einrichten? Alle Eingaben dieser Partie gehen verloren.')) return;
+    if (confirmation !== 'new-game' || !storage.canEdit || !game) return;
     if (!storage.replaceGame(null)) return;
     setPreviousSetup(game.setup);
     setError(null);
@@ -174,11 +192,17 @@ export default function App() {
         {storage.status === 'unsaved' && storage.canRetrySave && <button type="button" onClick={storage.retrySave}>Speichern erneut versuchen</button>}
         {storage.status === 'blocked' && <button type="button" onClick={() => window.location.reload()}>Neu laden</button>}
         {storage.exportData !== null && <button type="button" onClick={downloadSave}>Daten herunterladen</button>}
-        {storage.status === 'invalid' && storage.canResetStorage && <button type="button" onClick={() => {
-          if (window.confirm('Gespeicherte Daten endgültig löschen? Lade sie vorher herunter, wenn du sie behalten möchtest.')) storage.resetStorage();
-        }}>Gespeicherte Daten löschen</button>}
+        {storage.status === 'invalid' && storage.canResetStorage && <button type="button"
+          onClick={(event) => requestConfirmation('reset-storage', event.currentTarget)}>Gespeicherte Daten löschen</button>}
       </div>
     </section>
+  ) : null;
+  const confirmationDialog = confirmation ? (
+    <ConfirmDialog action={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => {
+      if (confirmation === 'new-game') newGame();
+      else storage.resetStorage();
+      setConfirmation(null);
+    }} />
   ) : null;
 
   if (!state || !game) {
@@ -199,6 +223,7 @@ export default function App() {
           setSelection(null);
           setView('play');
         }} />}
+        {confirmationDialog}
       </main>
     );
   }
@@ -244,7 +269,8 @@ export default function App() {
             <button type="button" onClick={() => openDetails(round.spec.id)}>Rundendetails</button>
             <button type="button" onClick={() => { setSelection({ kind: 'help' }); closeMenu(); }}>Hilfe & Regeln</button>
             {storage.exportData !== null && <button type="button" onClick={downloadSave}>Spielstand herunterladen</button>}
-            <button type="button" disabled={!storage.canEdit} onClick={newGame}>Neue Partie</button>
+            <button type="button" disabled={!storage.canEdit}
+              onClick={(event) => requestConfirmation('new-game', event.currentTarget)}>Neue Partie</button>
             {offline.updateWaiting && <p className="menu-note">Update bereit. Erst speichern, dann alle FTN-Tabs schließen und neu öffnen. Kein automatisches Neuladen.</p>}
             {offline.message && offline.status !== 'ready' && offline.status !== 'preparing'
               && <p className="menu-note">{offline.message}</p>}
@@ -287,12 +313,14 @@ export default function App() {
       ) : (
         <footer className="return-dock">
           {view === 'history' || storage.canEdit
-            ? <button type="button" onClick={view === 'history' ? () => changeView('play') : newGame}>{view === 'history' ? 'Zur Partie' : 'Neue Partie einrichten'}</button>
+            ? <button type="button" onClick={view === 'history' ? () => changeView('play')
+              : (event) => requestConfirmation('new-game', event.currentTarget)}>{view === 'history' ? 'Zur Partie' : 'Neue Partie einrichten'}</button>
             : <span className="read-only-label">Nur ansehen · Details bleiben verfügbar</span>}
           {storage.canEdit && <button type="button" disabled={game.actions.length === 0} onClick={undo}>Letzte Eingabe zurücknehmen</button>}
         </footer>
       )}
       <GameDetails state={state} selection={selection} onClose={() => setSelection(null)} />
+      {confirmationDialog}
     </main>
   );
 }

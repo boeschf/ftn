@@ -103,11 +103,11 @@ test('carried Beef, forced bids, undo, and final draws retain individual settlem
   await undo(page);
   await expect(playerButton(page, 'Carla')).toBeDisabled();
   await playerButton(page, 'Anna').click();
-  page.once('dialog', (dialog) => dialog.dismiss());
   await menuAction(page, 'Neue Partie');
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await expect(page.locator('.completion')).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept());
   await menuAction(page, 'Neue Partie');
+  await page.getByRole('dialog').getByRole('button', { name: 'Partie verwerfen', exact: true }).click();
   await expect(page.getByLabel('Name an Position 1', { exact: true })).toHaveValue(names[0]!);
   expect(errors).toEqual([]);
 });
