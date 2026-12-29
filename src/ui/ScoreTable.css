@@ -242,18 +242,6 @@
   white-space: nowrap;
 }
 
-.score-table-pair-draft,
-.score-table-draft {
-  color: var(--primary-strong);
-  font-weight: 750;
-}
-
-.score-table-draft {
-  font-size: 0.58rem;
-  line-height: 1.1;
-}
-
-
 .score-table-grid .score-table-outcome-button {
   -webkit-user-select: none;
   user-select: none;

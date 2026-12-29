@@ -127,12 +127,9 @@ export function ScoreTable({ state, feedback, view, interaction }: Props) {
                         target.roundId === row.spec.id && target.playerId === cell.playerId);
                       const eligible = state.eligibleIds.includes(cell.playerId);
                       const bidder = view === 'play' && active && state.phase === 'announcing' && state.nextBidderId === cell.playerId;
-                      const draft = view === 'play' && active && state.phase === 'announcing'
-                        && state.nextBidderId === cell.playerId && interaction.draftBid !== null;
-                      const bid = draft ? interaction.draftBid : cell.bid;
                       const name = `${player.name} · Platz ${index + 1}`;
                       const cellLabel = visible
-                        ? `Gesamt ${cell.cumulative}${cell.provisional ? ' vorläufig' : ''} · Ansage ${bid ?? 'offen'}${draft ? ' Entwurf' : ''} · Stiche ${cell.won ?? 'offen'}`
+                        ? `Gesamt ${cell.cumulative}${cell.provisional ? ' vorläufig' : ''} · Ansage ${cell.bid ?? 'offen'} · Stiche ${cell.won ?? 'offen'}`
                         : 'noch nicht begonnen';
                       const outcomeLabel = interaction.beefMode
                         ? `Beef ${selected ? 'abwählen' : 'auswählen'}`
@@ -146,12 +143,11 @@ export function ScoreTable({ state, feedback, view, interaction }: Props) {
                             {cell.cumulative}
                             {cell.provisional && <span className="score-table-provisional" aria-hidden="true">?</span>}
                           </strong>
-                          <span className={`score-table-pair${draft ? ' score-table-pair-draft' : ''}`}>
-                            <span aria-label={`Ansage ${bid ?? 'offen'}`}>{bid ?? '?'}</span>
+                          <span className="score-table-pair">
+                            <span aria-label={`Ansage ${cell.bid ?? 'offen'}`}>{cell.bid ?? '?'}</span>
                             <span aria-hidden="true"> / </span>
                             <span aria-label={`Stiche ${cell.won ?? 'offen'}`}>{cell.won ?? '?'}</span>
                           </span>
-                          {draft && <small className="score-table-draft">Entwurf</small>}
                         </>
                       ) : null;
 

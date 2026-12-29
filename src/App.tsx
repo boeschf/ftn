@@ -5,13 +5,13 @@ import type { GameAction, GameRecord, GameSetup, GameState } from './game/types'
 import { ActionControls, ActionFeedback } from './ui/ActionControls';
 import { GameDetails } from './ui/GameDetails';
 import type { DetailSelection } from './ui/GameDetails';
-import type { EntryDraft, TableInteraction } from './ui/phoneInteraction';
+import type { BeefDraft, TableInteraction } from './ui/phoneInteraction';
 import { ScoreTable } from './ui/ScoreTable';
 import { SetupForm } from './ui/SetupForm';
 import { feedbackCells } from './ui/tableFeedback';
 import type { TableFeedback } from './ui/tableFeedback';
 
-const emptyDraft: EntryDraft = { bid: null, beefMode: false, selectedIds: [] };
+const emptyDraft: BeefDraft = { beefMode: false, selectedIds: [] };
 
 function playerLabel(state: GameState, id: string): string {
   const index = state.setup.players.findIndex((player) => player.id === id);
@@ -37,7 +37,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [lastActionFeedback, setLastActionFeedback] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EntryDraft>(emptyDraft);
+  const [draft, setDraft] = useState<BeefDraft>(emptyDraft);
   const [view, setView] = useState<'play' | 'history'>('play');
   const [selection, setSelection] = useState<DetailSelection | null>(null);
   const [transition, setTransition] = useState<{
@@ -53,9 +53,7 @@ export default function App() {
       ? feedbackCells(state, transition.before, transition.action)
       : feedbackCells(transition.before, state, transition.action);
   }, [state, transition]);
-  const selectedIds = state?.phase === 'announcing'
-    ? draft.bid === null || !state.nextBidderId ? [] : [state.nextBidderId]
-    : draft.beefMode ? draft.selectedIds : [];
+  const selectedIds = draft.beefMode ? draft.selectedIds : [];
   const tableFeedback: TableFeedback = {
     revision,
     selected: state && view === 'play' ? selectedIds.map((playerId) => ({
@@ -132,7 +130,7 @@ export default function App() {
   function playerTap(id: string) {
     if (!canEnterOutcome || !state || !state.eligibleIds.includes(id)) return;
     if (draft.beefMode) {
-      setDraft({ bid: null, beefMode: true, selectedIds: draft.selectedIds.includes(id)
+      setDraft({ beefMode: true, selectedIds: draft.selectedIds.includes(id)
         ? draft.selectedIds.filter((playerId) => playerId !== id) : [...draft.selectedIds, id] });
     } else {
       recordAction({ type: state.phase === 'final-draw' ? 'draw' : 'turn', playerIds: [id] });
@@ -141,7 +139,7 @@ export default function App() {
 
   function playerHold(id: string) {
     if (!canEnterOutcome || !state || !state.eligibleIds.includes(id)) return;
-    setDraft({ bid: null, beefMode: true, selectedIds: draft.beefMode
+    setDraft({ beefMode: true, selectedIds: draft.beefMode
       ? draft.selectedIds.includes(id) ? draft.selectedIds : [...draft.selectedIds, id] : [id] });
   }
 
@@ -165,6 +163,11 @@ export default function App() {
   }
 
   const round = state.rounds[state.roundIndex]!;
+  const nextRound = state.rounds[state.roundIndex + 1]?.spec;
+  const nextRoundText = nextRound
+    ? `Danach: ${nextRound.cards} ${nextRound.cards === 1 ? 'Karte' : 'Karten'} · ${nextRound.kind === 'one-card' ? 'Ein-Karten-Runde' : 'normale Runde'}`
+    : state.phase === 'complete' || state.phase === 'final-draw'
+      ? 'Keine weitere Runde' : 'Letzte Runde · danach Spielende';
   const highest = Math.max(...Object.values(state.totals));
   const winners = state.setup.players.filter((player) => state.totals[player.id] === highest);
   const phaseText = state.phase === 'complete' ? 'Alle Punkte stehen fest.'
@@ -172,7 +175,7 @@ export default function App() {
       : state.phase === 'final-draw' ? 'Entscheidungsziehen · kein zusätzlicher Stich'
         : `Stich ${round.turnsPlayed + 1} von ${round.spec.cards} · Gewinner antippen`;
   const interaction: TableInteraction = {
-    beefMode: draft.beefMode, draftBid: draft.bid,
+    beefMode: draft.beefMode,
     onPlayerTap: playerTap, onPlayerHold: playerHold, onDetails: openDetails,
   };
   const pendingCount = Object.values(state.beef?.pending ?? {}).reduce((sum, count) => sum + count, 0);
@@ -185,6 +188,10 @@ export default function App() {
             <span> · {round.spec.cards} {round.spec.cards === 1 ? 'Karte' : 'Karten'}</span>
           </h1>
           <p className="phase-status" role="status" aria-live="polite" title={phaseText}>{phaseText}</p>
+          <p className={`next-round${nextRound?.kind === 'one-card' ? ' next-round-one-card' : ''}`}
+            role="status" aria-label="Nächste Runde" aria-live="polite" aria-atomic="true">
+            {nextRoundText}
+          </p>
           <span className="storage-inline">Nur in diesem Tab · nicht gespeichert</span>
         </div>
         <details className="game-menu" ref={menuRef}>
@@ -219,15 +226,12 @@ export default function App() {
       {view === 'play' && state.phase !== 'complete' ? (
         <ActionControls state={state} draft={draft} feedback={lastActionFeedback}
           canUndo={game.actions.length > 0} onUndo={undo}
-          onBidSelect={(value) => {
-            if (state.phase === 'announcing' && getLegalBids(state).includes(value)) {
-              setDraft({ bid: value, beefMode: false, selectedIds: [] });
+          onBid={(value) => {
+            if (state.phase === 'announcing' && state.nextBidderId && getLegalBids(state).includes(value)) {
+              recordAction({ type: 'bid', playerId: state.nextBidderId, value });
             }
           }}
-          onBidConfirm={() => {
-            if (draft.bid !== null && state.nextBidderId) recordAction({ type: 'bid', playerId: state.nextBidderId, value: draft.bid });
-          }}
-          onBeefStart={() => { if (canEnterOutcome) setDraft({ bid: null, beefMode: true, selectedIds: [] }); }}
+          onBeefStart={() => { if (canEnterOutcome) setDraft({ beefMode: true, selectedIds: [] }); }}
           onBeefCancel={() => setDraft(emptyDraft)}
           onBeefConfirm={() => {
             if (canEnterOutcome && draft.beefMode && draft.selectedIds.length >= 2) {

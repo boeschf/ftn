@@ -86,6 +86,23 @@ summary { min-height: 44px; padding: .65rem .75rem; cursor: pointer; }
 .play-context h1 { font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .play-context h1 span { font-size: .85rem; font-weight: 500; color: var(--muted); }
 .phase-status { margin: .2rem 0 0; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-round {
+  display: inline-block;
+  max-width: 100%;
+  margin: .25rem 0 0;
+  padding: .15rem .4rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.2;
+}
+.next-round-one-card {
+  color: var(--amber-strong);
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  font-weight: 650;
+}
 .storage-inline { display: block; margin-top: .15rem; color: var(--muted); font-size: .7rem; }
 .game-menu { position: relative; align-self: start; }
 .game-menu summary { border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); list-style: none; font-weight: 650; }

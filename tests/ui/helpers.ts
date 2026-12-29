@@ -27,11 +27,16 @@ export function detailValue(page: Page, name: string, field: string) {
     .filter({ has: page.getByRole('heading', { name: new RegExp(`^${name} · Platz`) }) })
     .locator('dl > div').filter({ has: page.getByText(field, { exact: true }) }).locator('dd');
 }
-export async function start(page: Page, cards = 2, playerNames: readonly string[] = names) {
+export async function start(
+  page: Page,
+  cards = 2,
+  playerNames: readonly string[] = names,
+  oneCardRounds: 'single' | 'per-player' = 'single',
+) {
   await page.goto('/');
   await page.getByLabel('Anzahl Personen', { exact: true }).selectOption(String(playerNames.length));
   await page.getByLabel('Maximale Karten pro Person', { exact: true }).fill(String(cards));
-  await page.getByLabel('Ein-Karten-Runden', { exact: true }).selectOption('single');
+  await page.getByLabel('Ein-Karten-Runden', { exact: true }).selectOption(oneCardRounds);
   for (const [index, name] of playerNames.entries()) {
     await page.getByLabel(`Name an Position ${index + 1}`, { exact: true }).fill(name);
   }
@@ -40,7 +45,6 @@ export async function start(page: Page, cards = 2, playerNames: readonly string[
 
 export async function bid(page: Page, value = 0) {
   await page.getByRole('button', { name: new RegExp(`^${value} Stich(?:e)?$`) }).click();
-  await page.getByRole('button', { name: 'Ansage bestätigen', exact: true }).click();
 }
 
 export async function zeroBids(page: Page, count = 4) {

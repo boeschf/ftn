@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { getLegalBids } from '../game/engine';
 import type { GameState } from '../game/types';
-import type { EntryDraft } from './phoneInteraction';
+import type { BeefDraft } from './phoneInteraction';
 import './ActionControls.css';
 
 interface Props {
   state: GameState;
-  draft: EntryDraft;
-  onBidSelect: (value: number) => void;
-  onBidConfirm: () => void;
+  draft: BeefDraft;
+  onBid: (value: number) => void;
   onBeefStart: () => void;
   onBeefConfirm: () => void;
   onBeefCancel: () => void;
@@ -32,7 +31,7 @@ export function ActionFeedback({ message }: { message: string | null }) {
 }
 
 export function ActionControls({
-  state, draft, onBidSelect, onBidConfirm, onBeefStart, onBeefConfirm,
+  state, draft, onBid, onBeefStart, onBeefConfirm,
   onBeefCancel, onUndo, canUndo, feedback,
 }: Props) {
   const dock = useRef<HTMLElement>(null);
@@ -81,18 +80,17 @@ export function ActionControls({
         {bidding && <span className="action-dock-total" aria-label={`${total} angesagt bei ${round.spec.cards} Karten`}>
           {total} / {round.spec.cards} angesagt
         </span>}
+        {bidding && <button type="button" className="action-dock-undo" disabled={!canUndo}
+          onClick={onUndo} aria-label="Letzte Eingabe zurücknehmen">Rückgängig</button>}
       </div>
       {bidding ? (
-        <form className="action-dock-bid" onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.bid !== null && legal.includes(draft.bid)) onBidConfirm();
-        }}>
+        <>
           <div className="action-dock-numbers" role="group" aria-label="Stiche ansagen"
             aria-describedby={forbidden !== undefined ? 'forbidden-bid' : undefined}>
             {Array.from({ length: round.spec.cards + 1 }, (_, value) => (
               <button type="button" key={value} disabled={!legal.includes(value)}
-                aria-pressed={draft.bid === value} aria-label={`${value} ${value === 1 ? 'Stich' : 'Stiche'}`}
-                onClick={() => onBidSelect(value)}>{value}</button>
+                aria-label={`${value} ${value === 1 ? 'Stich' : 'Stiche'}`}
+                onClick={() => onBid(value)}>{value}</button>
             ))}
           </div>
           {forbidden !== undefined && (
@@ -100,14 +98,7 @@ export function ActionControls({
               {forbidden} gesperrt: Ansagesumme darf nicht {round.spec.cards} sein.
             </p>
           )}
-          <div className="action-dock-actions">
-            <button className="action-dock-primary" type="submit"
-              disabled={draft.bid === null || !legal.includes(draft.bid)}>
-              Ansage bestätigen
-            </button>
-            <button type="button" disabled={!canUndo} onClick={onUndo} aria-label="Letzte Eingabe zurücknehmen">Rückgängig</button>
-          </div>
-        </form>
+        </>
       ) : (
         <>
           {draft.beefMode ? (

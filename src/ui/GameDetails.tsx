@@ -43,7 +43,7 @@ export function GameDetails({ state, selection, onClose }: {
             <h3>Bedienung</h3>
             <p>Die aktuelle Runde bleibt unten in der Tabelle sichtbar. Die Zeilen darüber lassen sich scrollen. Bei mehr Spielern lässt sich die Tabelle auch seitlich verschieben.</p>
             <p>Die große Zahl ist der bisher abgerechnete Gesamtstand. Darunter stehen <strong>Ansage / erreichte Stiche</strong>. „Offen“ kennzeichnet einen noch nicht feststehenden persönlichen Wert.</p>
-            <p>Beim Ansagen eine Zahl wählen und bestätigen. Die letzte Ansage darf die Summe nicht genau auf die Kartenanzahl bringen.</p>
+            <p>Beim Ansagen erfasst ein Antippen der Zahl die Ansage sofort. „Letzte Eingabe zurücknehmen“ korrigiert sie. Die letzte Ansage darf die Summe nicht genau auf die Kartenanzahl bringen. Die Vorschau im Kopf zeigt Kartenanzahl und Art der nächsten Runde.</p>
             <p>Beim Spielen die aktuelle Zelle des Gewinners antippen. Für Beef eine berechtigte Zelle halten, bis die Auswahl erscheint, dann loslassen und die anderen Beteiligten antippen. Erneutes Antippen wählt ab. Mindestens zwei auswählen und bestätigen.</p>
             <p>„Beef auswählen“ funktioniert ohne Halten. „Abbrechen“ verwirft nur die Auswahl. „Letzte Eingabe zurücknehmen“ korrigiert die letzte erfasste Aktion, auch über Rundengrenzen hinweg.</p>
             <p>Alte Zellen und Spielernamen öffnen Details, ohne einen Stich zu erfassen. Die gesamte Tabelle mit zukünftigen Runden ist im Menü unter „Gesamte Tabelle / Spielplan“ erreichbar.</p>

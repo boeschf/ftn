@@ -21,7 +21,7 @@ test('long duplicate names stay bounded while only the player table scrolls', as
   await expect(round(page, 2)).toBeAttached();
   await expectBoundedPage(page);
   await returnToGame(page);
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 Stiche', exact: true })).toBeVisible();
 });
 
 test('undo clears an unconfirmed Beef draft and keeps one-tap keyboard focus', async ({ page }) => {
@@ -63,6 +63,10 @@ test('carried Beef, forced bids, undo, and final draws retain individual settlem
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen', exact: true }).click();
   await bid(page, 1);
   await bid(page);
+  await expect(scoreCell(page, 1, 0).getByLabel('Ansage 1', { exact: true })).toHaveText('1');
+  await expect(scoreCell(page, 1, 1).getByLabel('Ansage 0', { exact: true })).toHaveText('0');
+  await expect(scoreCell(page, 1, 2).getByLabel('Ansage 0', { exact: true })).toHaveText('0');
+  await expect(scoreCell(page, 1, 3).getByLabel('Ansage 1', { exact: true })).toHaveText('1');
   await menuAction(page, 'Rundendetails');
   const details = page.getByRole('dialog');
   await expect(details).toContainText(/Automatisch.*1/);
@@ -76,7 +80,11 @@ test('carried Beef, forced bids, undo, and final draws retain individual settlem
   await undo(page);
   await expectProvisional(scoreCell(page, 0, 0));
   await undo(page);
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Beat.*Platz 2/ })).toBeVisible();
+  await expect(scoreCell(page, 1, 0).getByLabel('Ansage 1', { exact: true })).toHaveText('1');
+  await expect(scoreCell(page, 1, 1).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
+  await expect(scoreCell(page, 1, 2).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
+  await expect(scoreCell(page, 1, 3).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
   await menuAction(page, 'Rundendetails');
   await expect(details).not.toContainText(/Automatisch.*1/);
   await details.getByRole('button', { name: 'Schließen', exact: true }).click();

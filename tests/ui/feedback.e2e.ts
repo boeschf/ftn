@@ -38,13 +38,13 @@ async function recordedPlayer(page: Page, roundIndex: number, playerIndex: numbe
   await expect(overlay).toHaveCSS('animation-name', 'none');
 }
 
-test('bid selection lights only its table cell and receipts survive the next bidder and phase', async ({ page }) => {
+test('one number tap records exactly one bid, flashes its cell, and marks the next bidder', async ({ page }) => {
   await start(page);
   const one = page.getByRole('button', { name: /^1 Stich(?:e)?$/ });
   const zero = page.getByRole('button', { name: '0 Stiche', exact: true });
-  await one.tap();
-  await expect(one).toHaveAttribute('aria-pressed', 'true');
-  await selectedPlayers(page, 0, [0]);
+  for (const button of await page.getByRole('button', { name: /^\d+ Stich(?:e)?$/ }).all()) {
+    await expect(button).not.toHaveAttribute('aria-pressed');
+  }
   await one.hover();
   const contrast = await one.evaluate((button) => {
     const style = getComputedStyle(button);
@@ -61,25 +61,68 @@ test('bid selection lights only its table cell and receipts survive the next bid
   });
   expect(contrast).toBeGreaterThanOrEqual(4.5);
   await zero.tap();
-  await expect(one).toHaveAttribute('aria-pressed', 'false');
-  await expect(zero).toHaveAttribute('aria-pressed', 'true');
-  await selectedPlayers(page, 0, [0]);
-  await page.getByRole('button', { name: 'Ansage bestätigen', exact: true }).tap();
   await expect(page.getByRole('heading', { name: /Beat.*Platz 2/ })).toBeVisible();
-  await expect(receipt(page)).toBeVisible();
-  await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: Anna · Platz 1: 0 Stiche.');
+  await expect(scoreCell(page, 0, 0).getByLabel('Ansage 0', { exact: true })).toHaveText('0');
+  for (const index of [1, 2, 3]) {
+    await expect(scoreCell(page, 0, index).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
+  }
   await selectedPlayers(page, 0, []);
   await recordedPlayer(page, 0, 0);
-  await one.click();
-  await selectedPlayers(page, 0, [1]);
-  await bid(page, 1);
+  await expect.poll(() => scoreCell(page, 0, 1).evaluate((element) => {
+    const style = getComputedStyle(element);
+    const baseline = getComputedStyle(element.nextElementSibling!);
+    return style.backgroundColor !== baseline.backgroundColor
+      || (style.boxShadow !== 'none' && style.boxShadow !== baseline.boxShadow)
+      || (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0
+        && (style.outlineStyle !== baseline.outlineStyle || style.outlineWidth !== baseline.outlineWidth
+          || style.outlineColor !== baseline.outlineColor));
+  })).toBe(true);
+  await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: Anna · Platz 1: 0 Stiche.');
+  await one.tap();
+  await expect(page.getByRole('heading', { name: /Carla.*Platz 3/ })).toBeVisible();
+  await expect(scoreCell(page, 0, 1).getByLabel('Ansage 1', { exact: true })).toHaveText('1');
+  await recordedPlayer(page, 0, 1);
   await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: Beat · Platz 2: 1 Stich.');
   await bid(page);
+  await expect(one).toBeDisabled();
   await bid(page);
   await expect(playerButton(page, 'Anna')).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toHaveCount(0);
   await expect(receipt(page)).toContainText('Runde 1 · Ansage erfasst: David · Platz 4: 0 Stiche.');
 });
+
+for (const key of ['Space', 'Enter']) {
+  test(`${key} records one bid only and Undo restores the bidder and recorded values`, async ({ page }) => {
+    await start(page);
+    const one = page.getByRole('button', { name: '1 Stich', exact: true });
+    await one.focus();
+    await one.press(key);
+    await expect(page.getByRole('heading', { name: /Beat.*Platz 2/ })).toBeVisible();
+    await expect(scoreCell(page, 0, 0).getByLabel('Ansage 1', { exact: true })).toHaveText('1');
+    for (const index of [1, 2, 3]) {
+      await expect(scoreCell(page, 0, index).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
+    }
+    await recordedPlayer(page, 0, 0);
+    await undo(page);
+    await expect(page.getByRole('heading', { name: /Anna.*Platz 1/ })).toBeVisible();
+    await expect(scoreCell(page, 0, 0).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
+    await expect(scoreCell(page, 0, 0)).toHaveClass(/\bscore-table-cell-bidder\b/);
+    await one.focus();
+    await one.press(key);
+    await zeroBids(page, 2);
+    await expect(page.getByRole('heading', { name: /David.*Platz 4/ })).toBeVisible();
+    await expect(one).toBeDisabled();
+    await bid(page);
+    await expect(playerButton(page, 'Anna')).toBeEnabled();
+    await undo(page);
+    await expect(page.getByRole('heading', { name: /David.*Platz 4/ })).toBeVisible();
+    await expect(one).toBeDisabled();
+    await expect(scoreCell(page, 0, 3).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
+    await expect(scoreCell(page, 0, 0).getByLabel('Ansage 1', { exact: true })).toHaveText('1');
+    for (const index of [1, 2]) {
+      await expect(scoreCell(page, 0, index).getByLabel('Ansage 0', { exact: true })).toHaveText('0');
+    }
+  });
+}
 
 test('explicit Beef toggles exact cells, requires two players, and Cancel clears the draft', async ({ page }) => {
   await start(page);
@@ -118,11 +161,15 @@ test('single-touch receipts persist across turns and rounds, and undo replaces r
   await expect(receipt(page)).toContainText('Runde 1 · Stich 1 · Gewinner erfasst: Carla · Platz 3.');
   await recordedPlayer(page, 0, 2);
   await playerButton(page, 'Anna').tap();
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 Stiche', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Runde 1 · Stich 2 · Gewinner erfasst: Anna · Platz 1.');
   await recordedPlayer(page, 0, 0);
   await page.getByRole('button', { name: '0 Stiche', exact: true }).tap();
-  await selectedPlayers(page, 1, [0]);
+  await expect(page.getByRole('heading', { name: /Beat.*Platz 2/ })).toBeVisible();
+  await recordedPlayer(page, 1, 0);
+  await undo(page);
+  await expect(page.getByRole('heading', { name: /Anna.*Platz 1/ })).toBeVisible();
+  await expect(scoreCell(page, 1, 0).getByLabel('Ansage offen', { exact: true })).toHaveText('?');
   await undo(page);
   await expect(playerButton(page, 'Anna')).toBeEnabled();
   await expect(receipt(page)).toContainText('Letzte Eingabe zurückgenommen.');
@@ -132,7 +179,7 @@ test('single-touch receipts persist across turns and rounds, and undo replaces r
   await expect(round(page, 1)).toHaveCount(0);
   await playerButton(page, 'Beat').focus();
   await playerButton(page, 'Beat').press('Space');
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 Stiche', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Runde 1 · Stich 2 · Gewinner erfasst: Beat · Platz 2.');
   await bid(page);
   await undo(page);

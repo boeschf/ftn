@@ -30,9 +30,9 @@ async function expectPlayingGeometry(page: Page, playerNames: readonly string[],
   await expectInsideViewport(round(page, 0).getByRole('rowheader'));
   const current = page.locator('.score-table-row-active');
   await expectInsideViewport(current.getByRole('rowheader'));
-  const control = page.getByRole('button', {
-    name: bidding ? 'Ansage bestätigen' : 'Beef auswählen', exact: true,
-  });
+  const control = bidding
+    ? page.getByRole('button', { name: '0 Stiche', exact: true })
+    : page.getByRole('button', { name: 'Beef auswählen', exact: true });
   await expectInsideViewport(control);
   await expectInsideViewport(page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true }));
   if (bidding) {
@@ -101,7 +101,7 @@ test('future rounds live only in the full schedule and historical cells open rea
   await expect(details).toBeVisible();
   await expect(details).toContainText('Anna');
   await expect(details).toContainText(/Runde 1/);
-  await expect(details.getByRole('button', { name: /^Beef|Gewinner|Ansage bestätigen/ })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: /^Beef|Gewinner/ })).toHaveCount(0);
   await details.getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect(receipt(page)).toHaveText(before!);
   await expect(scoreCell(page, 0, 0).locator('.score-table-total')).toHaveText(score!);
@@ -209,7 +209,7 @@ test('ineligible cells cannot hold-select and undo resets a hold-created Beef dr
   await expect(playerButton(page, 'Anna')).toHaveAttribute('aria-pressed', 'true');
   await undo(page);
   await expectNoDraft(page);
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 Stiche', exact: true })).toBeVisible();
   await expect(receipt(page)).toContainText('Letzte Eingabe zurückgenommen.');
 });
 
@@ -225,7 +225,7 @@ test('duplicate names remain distinct by seat when current table cells record wi
   await expect(second).toHaveAccessibleName(/Stiche 1/);
   await first.tap();
   await expect(receipt(page)).toContainText('Stich 2 · Gewinner erfasst: Alex · Platz 1');
-  await expect(page.getByRole('button', { name: 'Ansage bestätigen', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '0 Stiche', exact: true })).toBeVisible();
 });
 
 test('scrolling a long round history leaves player headers, current cells, and the dock pinned', async ({ page }) => {
@@ -242,7 +242,7 @@ test('scrolling a long round history leaves player headers, current cells, and t
   await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   const headers = page.getByRole('columnheader');
   const current = round(page, 6);
-  const dock = page.getByRole('button', { name: 'Ansage bestätigen', exact: true });
+  const dock = page.getByRole('button', { name: 'Letzte Eingabe zurücknehmen', exact: true });
   const headerBounds = await headers.evaluateAll((elements) =>
     elements.map((element) => ({ x: element.getBoundingClientRect().x, y: element.getBoundingClientRect().y })));
   const pinnedCells = current.locator('th, td');
